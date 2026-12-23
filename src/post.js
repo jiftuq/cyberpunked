@@ -1,8 +1,9 @@
 /**
- * From scene to screen: camera motion blur, bloom, then a filmic grade.
+ * From scene to screen: light in the air, camera motion blur, bloom, then a filmic grade.
  * The scene buffer's alpha marks what blurs. The ship writes 0 and stays sharp.
  */
 import * as THREE from 'three';
+import { shared, LIGHT } from './env.js';
 
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const LEVELS = 6;
@@ -30,10 +31,52 @@ export function createPost(renderer, samples) {
   const main = hdr({ depthBuffer: true, samples });
   main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const blurred = hdr();
+  const [fog, fog2] = [hdr(), hdr()];
   const mips = Array.from({ length: LEVELS }, () => hdr());
 
-  const blur = pass(/* glsl */ `
+  // Walks each view ray through the maps from above: shafts of sun between towers, and neon hanging in the damp.
+  const air = pass(/* glsl */ `
     varying vec2 vUv;
+    uniform sampler2D tDepth; uniform mat4 uUnproject; uniform float uShift; uniform vec3 uSun; uniform vec3 uFrom; uniform sampler2D uNoise; uniform float uTime;
+    ${LIGHT}
+    float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+    void main() {
+      vec4 far = uUnproject * vec4(vec3(vUv, texture2D(tDepth, vUv).x) * 2.0 - 1.0, 1.0);
+      vec3 ray = far.xyz / far.w;
+      float len = length(ray);
+      vec3 dir = ray / len;
+      len = min(len, 1500.0);
+      float s = max(dot(dir, uSun), 0.0);
+      vec3 sun = vec3(1.0, 0.52, 0.22) * (0.10 + 0.55 * pow(s, 4.0) + 1.5 * pow(s, 24.0));
+      float j = noise(gl_FragCoord.xy + uShift);
+      vec3 sum = vec3(0.0);
+      float thick = 0.0, was = 0.0;
+      const int STEPS = 20;
+      for (int i = 0; i < STEPS; i++) {
+        float t = (float(i) + 0.3 + 0.7 * j) / float(STEPS);
+        float d = len * t * (0.35 + 0.65 * t), step_ = d - was;
+        was = d;
+        vec3 p = uFrom + dir * d;
+        float smoke = 0.55 + 0.9 * textureLod(uNoise, p.xz / 512.0 + vec2(uTime * 0.004, p.y * 0.004), 1.0).r;
+        float rho = (exp(-max(p.y, 0.0) / 150.0) * 0.00125 + 0.00006) * smoke;
+        thick += rho * step_;
+        sum += (sun * sunAt(p) + neonAt(p) * 0.26) * rho * step_ * exp(-thick);
+      }
+      gl_FragColor = vec4(sum, 1.0);
+    }`, {
+    tDepth: { value: main.depthTexture }, uUnproject: { value: new THREE.Matrix4() }, uShift: { value: 0 }, uFrom: { value: new THREE.Vector3() },
+    uSun: shared.uSun, uNoise: shared.uNoise, uTime: shared.uTime, uTopo: shared.uTopo, uGlow: shared.uGlow, uTopoBox: shared.uTopoBox,
+  });
+  const smooth = pass(/* glsl */ `
+    varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uTexel;
+    void main() {
+      vec3 c = vec3(0.0);
+      for (int x = -1; x <= 2; x++) for (int y = -1; y <= 2; y++) c += texture2D(tMap, vUv + (vec2(x, y) - 0.5) * uTexel).rgb;
+      gl_FragColor = vec4(c / 16.0, 1.0);
+    }`, { tMap: { value: null }, uTexel: { value: new THREE.Vector2() } });
+
+  const blur = pass(/* glsl */ `
+    varying vec2 vUv; uniform sampler2D tAir;
     uniform sampler2D tColor; uniform sampler2D tDepth; uniform mat4 uReproject; uniform float uAmount; uniform float uShift;
     float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
     void main() {
@@ -43,7 +86,8 @@ export function createPost(renderer, samples) {
       vec2 vel = (vUv - (was.xy / was.w * 0.5 + 0.5)) * uAmount * c.a;
       float len = length(vel);
       vel *= min(1.0, 0.055 / max(len, 1e-5));
-      if (len < 0.0008) { gl_FragColor = vec4(c.rgb, 1.0); return; }
+      vec3 glow = texture2D(tAir, vUv).rgb;
+      if (len < 0.0008) { gl_FragColor = vec4(c.rgb + glow, 1.0); return; }
       vec3 sum = c.rgb; float w = 1.0;
       float j = noise(gl_FragCoord.xy + uShift) - 0.5;
       for (int i = 0; i < 14; i++) {
@@ -52,8 +96,8 @@ export function createPost(renderer, samples) {
         // Skip the ship, so its hull never smears into the city.
         sum += s.rgb * s.a; w += s.a;
       }
-      gl_FragColor = vec4(sum / w, 1.0);
-    }`, { tColor: { value: main.texture }, tDepth: { value: main.depthTexture }, uReproject: { value: new THREE.Matrix4() }, uAmount: { value: 1 }, uShift: { value: 0 } });
+      gl_FragColor = vec4(sum / w + glow, 1.0);
+    }`, { tAir: { value: null }, tColor: { value: main.texture }, tDepth: { value: main.depthTexture }, uReproject: { value: new THREE.Matrix4() }, uAmount: { value: 1 }, uShift: { value: 0 } });
 
   const down = pass(/* glsl */ `
     varying vec2 vUv; uniform sampler2D tMap; uniform vec2 uTexel; uniform float uFirst;
@@ -117,6 +161,7 @@ export function createPost(renderer, samples) {
 
   const viewProj = new THREE.Matrix4();
   const last = new THREE.Matrix4();
+  const still = new THREE.Matrix4();
   let primed = false;
 
   return {
@@ -124,6 +169,7 @@ export function createPost(renderer, samples) {
     resize(w, h) {
       main.setSize(w, h);
       blurred.setSize(w, h);
+      for (const f of [fog, fog2]) f.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
       mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
       grade.uniforms.uAspect.value = w / h;
       primed = false;
@@ -141,6 +187,18 @@ export function createPost(renderer, samples) {
       blur.uniforms.uAmount.value = shutter;
       blur.uniforms.uShift.value = (blur.uniforms.uShift.value + 5.588) % 64;
       last.copy(viewProj);
+
+      // Rays from the camera itself, so nothing here grows with distance travelled.
+      const u = air.uniforms;
+      still.copy(view.matrixWorld).setPosition(0, 0, 0);
+      u.uUnproject.value.copy(still).multiply(view.projectionMatrixInverse);
+      u.uFrom.value.setFromMatrixPosition(view.matrixWorld);
+      u.uShift.value = blur.uniforms.uShift.value;
+      draw(air, fog);
+      smooth.uniforms.tMap.value = fog.texture;
+      smooth.uniforms.uTexel.value.set(1 / fog.width, 1 / fog.height);
+      draw(smooth, fog2);
+      blur.uniforms.tAir.value = fog2.texture;
       draw(blur, blurred);
 
       let src = blurred;

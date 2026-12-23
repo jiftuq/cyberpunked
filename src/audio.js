@@ -98,7 +98,35 @@ export function createAudio() {
     air.start();
     engine.connect(master);
 
-    nodes = { master, noise, verb, echo, tone, music, engine, body, saws, airBand, airGain };
+    // The city: a low roar of traffic, and a siren that swells when a chase comes by.
+    const street = ctx.createBufferSource();
+    street.buffer = noise;
+    street.loop = true;
+    street.playbackRate.value = 0.7;
+    const streetTone = ctx.createBiquadFilter();
+    streetTone.type = 'lowpass';
+    streetTone.frequency.value = 220;
+    const roar = ctx.createGain();
+    roar.gain.value = 0;
+    street.connect(streetTone).connect(roar).connect(master);
+    street.start();
+    const siren = ctx.createGain();
+    siren.gain.value = 0;
+    const wail = ctx.createOscillator();
+    wail.type = 'triangle';
+    wail.frequency.value = 780;
+    const sweep = ctx.createOscillator();
+    sweep.frequency.value = 0.42;
+    const depth = ctx.createGain();
+    depth.gain.value = 260;
+    sweep.connect(depth).connect(wail.frequency);
+    wail.connect(siren);
+    siren.connect(verb);
+    siren.connect(master);
+    wail.start();
+    sweep.start();
+
+    nodes = { roar, streetTone, siren, wail, master, noise, verb, echo, tone, music, engine, body, saws, airBand, airGain };
     next = ctx.currentTime + 0.1;
     timer = setInterval(schedule, 60);
   }
@@ -177,6 +205,20 @@ export function createAudio() {
       nodes.airGain.gain.setTargetAtTime(boost ? 0.42 : 0.18, t, 0.12);
       nodes.engine.gain.setTargetAtTime(level * 0.30, t, 0.15);
       nodes.tone.frequency.setTargetAtTime(1000 + heat * 2600, t, 0.6);
+    },
+    /** @param low 1 at street level, 0 far above  @param chase 1 with a patrol car alongside  @param shift Doppler, about 1 */
+    town(low, chase, shift) {
+      if (!ctx || !nodes) return;
+      const t = ctx.currentTime;
+      nodes.roar.gain.setTargetAtTime(0.05 + low * 0.34, t, 0.4);
+      nodes.streetTone.frequency.setTargetAtTime(150 + low * 420, t, 0.4);
+      nodes.siren.gain.setTargetAtTime(chase * chase * 0.10, t, 0.15);
+      nodes.wail.detune.setTargetAtTime(1200 * Math.log2(shift), t, 0.1);
+    },
+    firework(near) {
+      if (!ready()) return;
+      const t = ctx.currentTime + 1.2 + (1 - near) * 1.6;
+      hiss(t, { from: 700, to: 70, peak: 0.05 + near * 0.16, attack: 0.004, release: 0.9, q: 0.4, type: 'lowpass', out: nodes.verb });
     },
     cell(combo) {
       if (!ready()) return;

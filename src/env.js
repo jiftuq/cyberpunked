@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { makeRng } from './rng.js';
 
 const az = THREE.MathUtils.degToRad(-13);
-const el = THREE.MathUtils.degToRad(4.2);
+const el = THREE.MathUtils.degToRad(6.2);
 export const SUN = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 
 /** Tileable value noise in four independent channels. */
@@ -43,32 +43,81 @@ function noiseTexture(size = 256) {
   return tex;
 }
 
+const dot = (v) => {
+  const t = new THREE.DataTexture(new Uint8Array(v), 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
+
 /** Uniform objects are shared by reference, so setting a value here reaches every shader. */
 export const shared = {
   uTime: { value: 0 },
   uSun: { value: SUN },
   uNoise: { value: noiseTexture() },
+  /** Distance at which the built world has faded out. */
+  uEdge: { value: 6400 },
+  uSky: { value: dot([40, 60, 66, 255]) },
+  /** Facade panels: see facade.js. */
+  uShape: { value: null },
+  uStuff: { value: null },
+  /** Maps from above, centred near the player: see topo.js. */
+  uTopo: { value: dot([0, 0, 0, 0]) },
+  uGlow: { value: dot([0, 0, 0, 0]) },
+  uTopoBox: { value: new THREE.Vector3(1e7, 1e7, 1 / 5120) },
 };
 
+export const HASH = /* glsl */ `
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+`;
+
 export const HAZE = /* glsl */ `
-uniform vec3 uSun;
+uniform vec3 uSun; uniform float uEdge;
 vec3 hazeColor(vec3 dir) {
   float s = max(dot(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.8, dir.z)), uSun), 0.0);
-  vec3 c = mix(vec3(0.070, 0.122, 0.130), vec3(0.205, 0.205, 0.168), pow(s, 6.0));
-  c = mix(c, vec3(0.84, 0.50, 0.235), pow(s, 34.0) * 0.70);
-  float low = smoothstep(0.0, -0.42, dir.y);
-  return mix(c, vec3(0.105, 0.058, 0.034), low * 0.88);
+  vec3 c = mix(vec3(0.062, 0.118, 0.150), vec3(0.215, 0.190, 0.180), pow(s, 4.0));
+  c = mix(c, vec3(0.92, 0.46, 0.22), pow(s, 22.0) * 0.72);
+  // Looking down it is the city's own light that fills the air.
+  float low = smoothstep(-0.02, -0.55, dir.y);
+  return mix(c, vec3(0.118, 0.062, 0.050), low * 0.80);
 }
-/** Aerial haze, thicker toward the streets. */
-float hazeAmount(vec3 v) {
-  float d = length(v);
-  float low = 1.0 + 0.9 * smoothstep(20.0, -110.0, cameraPosition.y + v.y);
-  return 1.0 - exp(-pow(d * 0.00128 * low, 1.18));
+/** Optical depth to a point: air that thins with height, over a thin even haze. */
+float hazeDepth(vec3 v) {
+  const float H = 130.0;
+  float y0 = max(cameraPosition.y, 0.0) / H, y1 = max(cameraPosition.y + v.y, 0.0) / H;
+  float e0 = exp(-y0), e1 = exp(-y1), dy = y1 - y0;
+  float m = abs(dy) < 0.02 ? 0.5 * (e0 + e1) : (e0 - e1) / dy;
+  return length(v) * (m * 0.00080 + 0.000115);
 }
+float hazeAmount(vec3 v) { return 1.0 - exp(-hazeDepth(v)); }
+/** The built world always ends inside the haze. */
+float hazeEdge(vec3 v) { return smoothstep(uEdge * 0.62, uEdge * 0.97, length(v.xz)); }
 vec3 applyHaze(vec3 c, vec3 world, float through) {
   vec3 v = world - cameraPosition;
-  float a = hazeAmount(v);
-  return mix(c, hazeColor(normalize(v)), a * through);
+  vec3 air = hazeColor(normalize(v));
+  return mix(mix(c, air, hazeAmount(v) * through), air, hazeEdge(v));
+}
+`;
+
+/** What the maps from above know about a point: sun, open sky and the neon nearby. */
+export const LIGHT = /* glsl */ `
+uniform sampler2D uTopo; uniform sampler2D uGlow; uniform vec3 uTopoBox;
+vec2 topoUv(vec2 xz) { vec2 q = (xz - uTopoBox.xy) * uTopoBox.z; return vec2(q.x + 0.5, 0.5 - q.y); }
+float topoIn(vec2 t) { vec2 e = abs(t - 0.5); return smoothstep(0.5, 0.45, max(e.x, e.y)); }
+float sunAt(vec3 p) {
+  vec2 t = topoUv(p.xz);
+  float s = textureLod(uTopo, t, 0.0).r;
+  return mix(smoothstep(40.0, 200.0, p.y), smoothstep(s - 4.0, s + 16.0, p.y), topoIn(t));
+}
+float skyAt(vec3 p) {
+  vec2 t = topoUv(p.xz);
+  vec4 h = textureLod(uTopo, t, 0.0);
+  return mix(smoothstep(-60.0, 120.0, p.y), 0.55 * exp(-max(h.g - p.y, 0.0) / 46.0) + 0.45 * exp(-max(h.b - p.y, 0.0) / 80.0), topoIn(t));
+}
+vec3 neonAt(vec3 p) {
+  vec2 t = topoUv(p.xz);
+  vec4 g = textureLod(uGlow, t, 0.0) * topoIn(t);
+  float k = (p.y - g.a / (g.r + g.g + g.b + 1e-4)) / 24.0;
+  return g.rgb / (1.0 + k * k);
 }
 `;
 

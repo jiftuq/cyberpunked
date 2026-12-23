@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { flareMaterial } from './materials.js';
-import { additive, keepAlpha } from './env.js';
+import { additive, keepAlpha, shared } from './env.js';
 import { WINGTIPS } from './ship.js';
 import { smoothstep } from './rng.js';
 
@@ -136,11 +136,55 @@ function createFlecks(count = 520) {
   };
 }
 
+/** Where the work is: a ring to fly through, on a column of light you can see from the far side of town. */
+function createGoals() {
+  const group = new THREE.Group();
+  const material = (body) => new THREE.ShaderMaterial({
+    ...additive, side: THREE.DoubleSide, uniforms: { uTime: shared.uTime, uTint: { value: new THREE.Vector3() } },
+    vertexShader: `varying vec3 vP; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vP = position; vUv = uv; vec4 q = modelViewMatrix * vec4(position, 1.0); vV = q.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * q; }`,
+    fragmentShader: `varying vec3 vP; varying vec2 vUv; varying vec3 vN; varying vec3 vV; uniform float uTime; uniform vec3 uTint; void main() { ${body} }`,
+  });
+  const column = new THREE.CylinderGeometry(9, 9, 1500, 20, 1, true).translate(0, 750, 0);
+  const ring = new THREE.TorusGeometry(26, 0.9, 6, 56);
+  const items = [0, 1, 2].map(() => {
+    const g = new THREE.Group();
+    const a = new THREE.Mesh(column, material(`
+      float soft = pow(abs(dot(normalize(vN), normalize(vV))), 2.0);
+      float rise = 0.55 + 0.45 * smoothstep(0.0, 0.3, abs(fract(vP.y / 90.0 - uTime * 0.7) - 0.5));
+      gl_FragColor = vec4(uTint * soft * rise * smoothstep(1500.0, 200.0, vP.y) * smoothstep(20.0, 160.0, length(vV)) * 0.42, 1.0);`));
+    const b = new THREE.Mesh(ring, material('gl_FragColor = vec4(uTint * (1.3 + 1.2 * step(0.5, fract(vUv.x * 14.0 - uTime * 0.8))), 1.0);'));
+    const c = new THREE.Mesh(ring, b.material);
+    c.scale.setScalar(0.72);
+    for (const m of [a, b, c]) { m.frustumCulled = false; m.renderOrder = 8; }
+    a.position.y = -80;
+    g.add(a, b, c);
+    group.add(g);
+    return { g, b, c, tints: [a.material.uniforms.uTint.value, b.material.uniforms.uTint.value], column: a };
+  });
+  return {
+    group,
+    update(run, origin, clock) {
+      const list = run.job ? [run.job.to] : run.offers;
+      items.forEach((it, k) => {
+        const t = list[k];
+        it.g.visible = Boolean(t);
+        if (!t) return;
+        it.g.position.set(t.x - origin.x, t.y, t.z - origin.z);
+        it.column.position.y = -t.y;
+        it.b.rotation.y = clock * 0.8;
+        it.c.rotation.y = -clock * 1.3;
+        for (const c of it.tints) run.job ? c.set(0.28, 1.35, 1.2) : c.set(1.5, 0.78, 0.22);
+      });
+    },
+  };
+}
+
 export function createEffects() {
+  const goals = createGoals();
   const sparks = createSparks();
   const trails = createTrails();
   const flecks = createFlecks();
   const group = new THREE.Group();
-  group.add(sparks.mesh, trails.group, flecks.mesh);
-  return { group, sparks, trails, flecks };
+  group.add(sparks.mesh, trails.group, flecks.mesh, goals.group);
+  return { group, sparks, trails, flecks, goals };
 }

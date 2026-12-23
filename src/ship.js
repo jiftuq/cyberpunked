@@ -95,7 +95,7 @@ function hullTextures() {
   const [paint, p] = make();
   const [rough, q] = make();
   const [bump, b] = make();
-  p.fillStyle = '#c9bfad'; p.fillRect(0, 0, S, S);
+  p.fillStyle = '#d8cfbd'; p.fillRect(0, 0, S, S);
   q.fillStyle = '#7c7c7c'; q.fillRect(0, 0, S, S);
   b.fillStyle = '#b0b0b0'; b.fillRect(0, 0, S, S);
 
@@ -103,7 +103,7 @@ function hullTextures() {
     if (depth > 6 || (w < 90 && h < 90) || (depth > 3 && rng.chance(0.22))) {
       const v = rng.range(-20, 14);
       const warm = rng.range(-5, 7);
-      p.fillStyle = `rgb(${201 + v + warm},${191 + v},${173 + v - warm})`;
+      p.fillStyle = `rgb(${216 + v + warm},${207 + v},${189 + v - warm})`;
       p.fillRect(x, y, w, h);
       const g = rng.range(100, 158);
       q.fillStyle = `rgb(${g},${g},${g})`;
@@ -214,6 +214,54 @@ function sharp(material) {
   return material;
 }
 
+/** Scatters small parts over what has been built so far. */
+function greeble(model, add, skins) {
+  model.updateMatrixWorld(true);
+  const rng = makeRng(77);
+  const ray = new THREE.Raycaster();
+  const parts = { hull: [], dark: [], red: [], grille: [] };
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const m = new THREE.Matrix4();
+  const size = new THREE.Vector3(1, 1, 1);
+  const seat = (x, z, side) => {
+    // From above, from below, or from abeam.
+    if (side === 2) { from.set(Math.sign(x) * 6, rng.range(-0.5, 0.7), z); to.set(-Math.sign(x), 0, 0); }
+    else { from.set(x, side ? -6 : 6, z); to.set(0, side ? 1 : -1, 0); }
+    ray.set(from.applyMatrix4(model.matrixWorld), to);
+    const hit = ray.intersectObjects(model.children, false)[0];
+    if (!hit) return null;
+    return { p: model.worldToLocal(hit.point.clone()), n: hit.face.normal.clone() };
+  };
+  for (let i = 0; i < 230; i++) {
+    const side = i % 5 === 0 ? 1 : i % 3 === 0 ? 2 : 0;
+    const x = rng.range(-3.3, 3.3);
+    const z = rng.range(-5.6, 2.0);
+    if (!side && Math.abs(x) < 1.95 && z > -5.3 && z < 0.9) continue; // the canopy goes here
+    const s = seat(x, z, side);
+    if (!s || s.n.lengthSq() < 0.5) continue;
+    // Long side with the airflow, flat on the skin.
+    const back = new THREE.Vector3(0, 0, 1).projectOnPlane(s.n);
+    if (back.lengthSq() < 0.2) continue;
+    back.normalize();
+    const right = new THREE.Vector3().crossVectors(s.n, back);
+    q.setFromRotationMatrix(m.makeBasis(right, s.n, back));
+    const kind = rng.next();
+    const put = (list, g) => parts[list].push(g.applyMatrix4(m.compose(s.p, q, size)));
+    if (kind < 0.42) put('hull', new THREE.BoxGeometry(rng.range(0.16, 0.44), 0.05, rng.range(0.2, 0.8)));
+    else if (kind < 0.58) put('dark', new THREE.BoxGeometry(rng.range(0.08, 0.22), 0.07, rng.range(0.12, 0.4)));
+    else if (kind < 0.68) put('grille', new THREE.BoxGeometry(rng.range(0.2, 0.36), 0.05, rng.range(0.14, 0.3)));
+    else if (kind < 0.86) put('dark', new THREE.CylinderGeometry(0.025, 0.025, rng.range(0.5, 1.3), 5).rotateX(Math.PI / 2).translate(0, 0.05, 0));
+    else if (kind < 0.93) put('hull', new THREE.CylinderGeometry(0.10, 0.13, 0.09, 10));
+    else put('red', new THREE.BoxGeometry(rng.range(0.1, 0.3), 0.045, rng.range(0.10, 0.22)));
+  }
+  for (const [k, list] of Object.entries(parts)) if (list.length) add(skins[k], ...list);
+  // Whip aerials and a rangefinder under the nose.
+  const rod = (x, y, z, l, rx) => new THREE.CylinderGeometry(0.012, 0.022, l, 5).translate(0, l / 2, 0).rotateX(rx).translate(x, y, z);
+  add(skins.dark, rod(0.42, 1.5, -0.1, 1.5, 0.5), rod(-0.3, 1.5, 0.1, 1.0, 0.7), new THREE.CylinderGeometry(0.05, 0.07, 1.1, 8).rotateX(Math.PI / 2).translate(0.5, -0.2, -7.0), new THREE.CylinderGeometry(0.05, 0.07, 0.8, 8).rotateX(Math.PI / 2).translate(-0.5, -0.2, -6.8));
+}
+
 const SCALE = 0.72;
 const NAC = { x: 2.18, y: -0.12, z: 3.95, r: 1.3 };
 export const ENGINES = mirrored((s) => new THREE.Vector3(s * NAC.x, NAC.y, NAC.z).multiplyScalar(SCALE));
@@ -264,10 +312,16 @@ export function createShip() {
     ring(s * NAC.x, NAC.y, 2.35, 1.29, 1.29, 1.29, 2, 28),
   ], { caps: false })));
 
+  // Plates, hatches, vents and conduits riveted on over the years, wherever a ray finds the skin.
+  greeble(model, add, { hull, dark, red, grille });
+
   // Red collar, then the brass-lipped bell, open at the back.
   const at = (g, s, z = 0) => g.translate(s * NAC.x, NAC.y, z);
   add(red, ...mirrored((s) => at(turned([[1.27, 2.2], [1.36, 2.3], [1.42, 2.55], [1.42, 2.95], [1.36, 3.12], [1.24, 3.14]], 48), s)));
-  add(brass, ...mirrored((s) => at(turned([[1.24, 3.1], [1.33, 3.2], [1.36, 3.6], [1.33, 3.92], [1.27, 3.97], [1.21, 3.93]], 48), s)));
+  add(red, ...mirrored((s) => at(turned([[1.24, 3.1], [1.34, 3.2], [1.38, 3.55], [1.36, 3.80]], 48), s)));
+  add(brass, ...mirrored((s) => at(turned([[1.36, 3.80], [1.34, 3.92], [1.27, 3.97], [1.21, 3.93]], 48), s)));
+  // Clamps round the collar, where the heat has got at the paint.
+  add(dark, ...mirrored((s) => merge(Array.from({ length: 14 }, (_, i) => new THREE.BoxGeometry(0.16, 0.12, 0.52).translate(0, 1.40, 2.78).rotateZ((i / 14) * Math.PI * 2 + 0.2).translate(s * NAC.x, NAC.y, 0)))));
   add(bell, ...mirrored((s) => at(turned([[1.21, 3.93], [1.18, 3.6], [1.04, 3.2], [0.80, 2.85], [0.52, 2.62], [0.44, 2.6]], 48), s)));
   add(dark, ...mirrored((s) => at(turned([[0.60, 2.70], [0.58, 2.94], [0.50, 2.98], [0.46, 2.72]], 32), s)));
 
@@ -383,8 +437,38 @@ export function createShip() {
     model.add(plume, halo);
   }
 
+  // Position lamps: red to port, green to starboard, white strobes.
+  const lampMat = new THREE.ShaderMaterial({
+    ...additive, uniforms: shared,
+    vertexShader: `attribute vec4 aLamp; attribute vec3 aAt; varying vec2 vQ; varying vec3 vC; uniform float uTime; void main() { vQ = uv * 2.0 - 1.0; float t = fract(uTime * 0.9 + aLamp.w);
+      vC = aLamp.rgb * (aLamp.w > 0.0 ? smoothstep(0.10, 0.02, t) + smoothstep(0.03, 0.0, abs(t - 0.2)) : 1.0); vec4 c = modelViewMatrix * vec4(aAt, 1.0); c.xy += position.xy * 1.5; c.z += 0.2; gl_Position = projectionMatrix * c; }`,
+    fragmentShader: `varying vec2 vQ; varying vec3 vC; void main() { float r = max(0.0, 1.0 - length(vQ)); gl_FragColor = vec4(vC * (pow(r, 5.0) + smoothstep(0.86, 0.95, r) * 3.0), 1.0); }`,
+  });
+  const lampGeo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
+  const spots = [[-8.5, -0.94, 1.9, 2.6, 0.12, 0.06, 0], [8.5, -0.94, 1.9, 0.1, 2.0, 0.6, 0], [-8.5, -0.94, 2.9, 3, 3, 3, 0.02], [8.5, -0.94, 2.9, 3, 3, 3, 0.02], [0, 2.06, -2.75, 3, 0.3, 0.15, 0.5], [0, -0.7, -1, 3, 0.3, 0.15, 0.5]];
+  lampGeo.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(spots.flatMap((q) => q.slice(0, 3))), 3));
+  lampGeo.setAttribute('aLamp', new THREE.InstancedBufferAttribute(new Float32Array(spots.flatMap((q) => q.slice(3))), 4));
+  lampGeo.instanceCount = spots.length;
+  const lights = new THREE.Mesh(lampGeo, lampMat);
+  lights.frustumCulled = false;
+  lights.renderOrder = 8;
+  model.add(lights);
+
+  // A silhouette drawn only where something stands in front, so the aerial view never loses the ship.
+  // It goes after the city and before the ship itself, which would otherwise hide itself.
+  const ghostMat = new THREE.ShaderMaterial({
+    depthFunc: THREE.GreaterDepth, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: shared,
+    vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 v = modelViewMatrix * vec4(position, 1.0); vV = -v.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: `varying vec3 vN; varying vec3 vV; uniform float uTime; void main() { float rim = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(0.16, 0.85, 0.80) * (0.10 + 0.8 * rim * rim) * (0.7 + 0.3 * sin(gl_FragCoord.y * 1.6 - uTime * 8.0)), 0.0); }`,
+  });
+  const solids = model.children.filter((c) => c.material.isMeshStandardMaterial);
+  const ghost = new THREE.Mesh(merge(solids.map((c) => c.geometry)), ghostMat);
+  ghost.renderOrder = 1;
+  for (const c of model.children) c.renderOrder ||= 2;
+  model.add(ghost);
+
   return {
-    group, model,
+    group, model, ghost, size: SCALE,
     /** 0 idle, about 0.3 cruise, 1 full boost. */
     setPower(v) {
       uniforms.uPower.value = v;

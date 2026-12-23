@@ -1,6 +1,8 @@
 const $ = (id) => document.getElementById(id);
 const whole = new Intl.NumberFormat('en');
-const KEY = 'cyberpunked.best';
+const KEY = 'cyberpunked.credits';
+export const VIEWS = ['chase', 'aerial', 'nose'];
+const far = (m) => (m >= 950 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
 
 export function createHud() {
   const last = new Map();
@@ -16,25 +18,43 @@ export function createHud() {
   const hull = document.querySelector('.hull');
   const tank = document.querySelector('.tank');
   const call = $('call');
+  const marks = [...document.querySelectorAll('.mark')].map((el) => ({ el, label: el.querySelector('b'), arrow: el.querySelector('i') }));
 
   let best = 0;
   try { best = Number(localStorage.getItem(KEY)) || 0; } catch { /* private window */ }
-  const showBest = () => { document.querySelector('[data-best]').textContent = best ? `Best ${whole.format(best)}` : ''; };
+  const showBest = () => { document.querySelector('[data-best]').textContent = best ? `Best flight ${whole.format(best)} credits` : ''; };
   showBest();
 
   return {
     state(name) { document.body.dataset.state = name; },
+    view(name) { $('view-mode').textContent = `View: ${name}`; },
     update(run) {
-      text('score', whole.format(Math.floor(run.score)));
-      text('speed', whole.format(Math.round(run.flight.speed * 7.2)));
-      text('combo-n', `x${run.combo}`);
-      set('combo', run.combo > 1, (v) => $('combo').classList.toggle('on', v));
-      bar('combo-left', run.comboFraction);
+      const f = run.flight;
+      text('score', whole.format(run.credits));
+      text('speed', whole.format(Math.round(f.speed * 3.6 / 5) * 5));
+      text('altitude', whole.format(Math.round(f.y)));
+      const { job } = run;
+      text('job', job ? `Deliver to the teal beacon, ${Math.ceil(job.left)} s` : 'Fly to an amber beacon for a job');
+      set('hurry', Boolean(job && job.left < 8), (v) => $('job').classList.toggle('hurry', v));
+      set('streak', run.streak, (n) => { $('streak').textContent = n ? `x${run.multiplier} pay` : ''; });
       bar('tank', run.charge);
       set('lit', run.boosting, (v) => tank.classList.toggle('lit', v));
       set('hull', run.hull, (n) => {
         plates.forEach((p, i) => p.classList.toggle('gone', i >= n));
         hull.classList.toggle('last', n === 1);
+      });
+    },
+    /** @param list where each goal is on screen: { x, y } in 0..1, off (outside the view), angle, m */
+    marks(list, dropping) {
+      marks.forEach((k, i) => {
+        const t = list[i];
+        set(`mark${i}`, Boolean(t), (v) => { k.el.hidden = !v; });
+        if (!t) return;
+        k.el.style.transform = `translate(${(t.x * innerWidth).toFixed(1)}px, ${(t.y * innerHeight).toFixed(1)}px)`;
+        set(`label${i}`, far(t.m), (v) => { k.label.textContent = v; });
+        set(`off${i}`, t.off, (v) => k.el.classList.toggle('off', v));
+        set(`drop${i}`, dropping, (v) => k.el.classList.toggle('drop', v));
+        if (t.off) k.arrow.style.transform = `rotate(${t.angle.toFixed(2)}rad)`;
       });
     },
     call(message, tone) {
@@ -44,21 +64,20 @@ export function createHud() {
       void call.offsetWidth;
       call.classList.add('pop');
     },
-    results(run, ended) {
-      const score = Math.floor(run.score);
+    results(run) {
+      const score = run.credits;
       const record = score > best;
       if (record) {
         best = score;
         try { localStorage.setItem(KEY, String(best)); } catch { /* private window */ }
         showBest();
       }
-      $('over-title').textContent = ended ? 'Run ended' : 'Hull lost';
       $('final').textContent = whole.format(score);
-      $('final-note').textContent = record ? 'New best' : `Best ${whole.format(best)}`;
-      $('t-distance').textContent = `${(run.flight.d / 1000).toFixed(1)} km`;
+      $('final-note').textContent = record ? 'credits, your best flight yet' : best ? `credits. Best flight ${whole.format(best)}` : 'credits';
+      $('t-jobs').textContent = whole.format(run.delivered);
       $('t-near').textContent = whole.format(run.near);
-      $('t-cells').textContent = whole.format(run.cells);
-      $('t-combo').textContent = `x${run.topCombo}`;
+      $('t-distance').textContent = `${((run.flight.travelled - run.from) / 1000).toFixed(1)} km`;
+      $('t-peak').textContent = `${whole.format(Math.round(run.peak))} m`;
     },
     muted(v) {
       $('mute').textContent = v ? 'Sound off' : 'Sound on';

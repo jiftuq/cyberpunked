@@ -1,4 +1,4 @@
-/** Keyboard, mouse, touch and gamepad, folded into one stick, one boost and one roll. */
+/** Keyboard, mouse, touch and gamepad, folded into one stick, a boost, a brake and a roll. */
 import { clamp } from './rng.js';
 
 const STEER = {
@@ -6,16 +6,17 @@ const STEER = {
   ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1],
 };
 const BOOST = ['ShiftLeft', 'ShiftRight', 'Space'];
+const BRAKE = ['KeyF', 'KeyX'];
 
 export function createInput(surface, on) {
   const held = new Set();
   const mouse = { active: false, x: 0, y: 0, moved: 0, down: false };
-  const touch = { id: null, x0: 0, y0: 0, x: 0, y: 0, boost: new Set(), tap: 0, tapSide: 0 };
+  const touch = { id: null, x0: 0, y0: 0, x: 0, y: 0, boost: new Set(), brake: new Set(), tap: 0, tapSide: 0 };
   let padBefore = [];
 
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.code in STEER || BOOST.includes(e.code)) {
+    if (e.code in STEER || BOOST.includes(e.code) || BRAKE.includes(e.code)) {
       // Space and Enter still press whichever button has focus.
       if (on.playing()) e.preventDefault();
       held.add(e.code);
@@ -25,11 +26,13 @@ export function createInput(surface, on) {
     if (e.code === 'KeyQ') on.roll(-1);
     if (e.code === 'KeyE') on.roll(1);
     if (e.code === 'KeyP' || e.code === 'Escape') on.pause();
+    if (e.code === 'KeyV' || e.code === 'KeyC') on.view();
     if (e.code === 'KeyM') on.mute();
     if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON') on.go();
   });
   window.addEventListener('keyup', (e) => held.delete(e.code));
-  window.addEventListener('blur', () => { held.clear(); mouse.down = false; touch.id = null; touch.boost.clear(); });
+  window.addEventListener('blur', () => { held.clear(); mouse.down = false; touch.id = null; touch.boost.clear(); touch.brake.clear(); });
+  window.addEventListener('wheel', (e) => { if (on.playing()) on.zoom(Math.sign(e.deltaY)); }, { passive: true });
 
   const place = (e) => {
     const r = surface.getBoundingClientRect();
@@ -70,26 +73,28 @@ export function createInput(surface, on) {
   const lift = (e) => {
     if (e.pointerType === 'mouse') { mouse.down = false; return; }
     touch.boost.delete(e.pointerId);
+    touch.brake.delete(e.pointerId);
     if (e.pointerId === touch.id) Object.assign(touch, { id: null, x: 0, y: 0 });
   };
   window.addEventListener('pointerup', lift);
   window.addEventListener('pointercancel', lift);
   surface.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  /** Wires an on-screen button that boosts while pressed. */
-  const boostButton = (el) => {
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); touch.boost.add(e.pointerId); });
+  /** Wires an on-screen button that boosts or brakes while pressed. */
+  const holdButton = (el, what) => {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); touch[what].add(e.pointerId); });
   };
 
   const curve = (v) => Math.sign(v) * Math.abs(v) ** 1.35;
   return {
-    boostButton,
+    holdButton,
     reset() { mouse.active = false; mouse.moved = 0; mouse.down = false; },
     read() {
       let x = 0;
       let y = 0;
       for (const k of held) if (STEER[k]) { x += STEER[k][0]; y += STEER[k][1]; }
       let boost = BOOST.some((k) => held.has(k)) || mouse.down || touch.boost.size > 0;
+      let brake = BRAKE.some((k) => held.has(k)) || touch.brake.size > 0;
       if (!x && !y && mouse.active) { x = curve(mouse.x); y = curve(mouse.y); }
       if (touch.id !== null) { x = touch.x; y = touch.y; }
       const pad = navigator.getGamepads?.().find?.((g) => g?.connected) ?? null;
@@ -101,13 +106,15 @@ export function createInput(surface, on) {
         const b = pad.buttons.map((v) => v.pressed);
         const hit = (i) => b[i] && !padBefore[i];
         boost ||= Boolean(b[0] || b[7]);
+        brake ||= Boolean(b[1] || b[6]);
+        if (hit(3)) on.view();
         if (hit(4)) on.roll(-1);
         if (hit(5)) on.roll(1);
         if (hit(9)) on.pause();
         if (hit(0)) on.go();
         padBefore = b;
       }
-      return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), boost };
+      return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), boost, brake };
     },
   };
 }
