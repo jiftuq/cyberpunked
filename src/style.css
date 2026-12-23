@@ -32,6 +32,7 @@ button:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
   clip-path: polygon(0 0, 100% 0, 100% 62%, calc(100% - 16px) 100%, 0 100%);
 }
 .go:hover { background: #ffc97f; }
+.go:disabled { background: rgb(241 230 208 / 0.22); color: var(--cream); cursor: progress; }
 .go:focus-visible { outline: 0; background: var(--cream); }
 .quiet { margin-inline-start: 8px; min-height: 58px; }
 
@@ -47,7 +48,7 @@ section {
 [data-state=title] #title { display: flex; flex-direction: column; align-items: flex-start; padding-top: max(20px, env(safe-area-inset-top)); }
 section::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(to top right, rgb(8 11 12 / 0.88), rgb(8 11 12 / 0.30) 30%, transparent 52%), linear-gradient(to bottom, rgb(8 11 12 / 0.55), transparent 34%);
+  background: linear-gradient(to top right, rgb(8 11 12 / 0.88), rgb(8 11 12 / 0.30) 30%, transparent 52%), linear-gradient(100deg, rgb(8 11 12 / 0.72), rgb(8 11 12 / 0.42) 34%, transparent 62%);
 }
 #paused::before, #over::before { background: rgb(8 11 12 / 0.58); }
 h1 { font: 400 clamp(29px, min(8.6vw, 17vh), 116px)/1 var(--display); letter-spacing: -0.045em; margin-inline-start: -0.05em; margin-top: clamp(52px, 7vh, 72px); }
@@ -109,6 +110,13 @@ dd { font-size: 17px; font-weight: 600; }
 .hold:active { background: rgb(255 180 84 / 0.55); }
 #slow { right: calc(var(--edge) + 116px); bottom: calc(60px + env(safe-area-inset-bottom)); width: 72px; height: 72px; background: rgb(111 227 214 / 0.18); border-color: var(--teal); }
 #slow:active { background: rgb(111 227 214 / 0.45); }
+@media (max-width: 560px) {
+  .score { top: calc(max(16px, env(safe-area-inset-top)) + 58px); }
+  .hold { bottom: calc(104px + env(safe-area-inset-bottom)); }
+  #slow { right: calc(var(--edge) + 16px); bottom: calc(224px + env(safe-area-inset-bottom)); }
+  .drive b { font-size: 21px; }
+  .hull i { width: 26px; }
+}
 #failed { position: fixed; inset: 0; z-index: 9; background: var(--ink); padding: 12vh var(--edge); }
 #failed p { margin-top: 14px; max-width: 34em; }
 

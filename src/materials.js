@@ -451,7 +451,7 @@ export const groundMaterial = () => new THREE.ShaderMaterial({
       float d = abs(fract(s * LAMPS) - 0.5) / LAMPS, e = ax - kerb;
       lit = exp(-(d * d + e * e) / 60.0);
       // From high up traffic is only light: white one way, red the other.
-      float far = smoothstep(700.0, 1500.0, distance(vWorld, cameraPosition));
+      float far = smoothstep(620.0, 1200.0, distance(vWorld, cameraPosition));
       float lane = floor(ax / 4.0), flow = s * way - sign(a) * uTime * (14.0 + lane * 3.0);
       vec2 bead = vec2(flow / 21.3333, ax / 4.0);
       float car = step(0.42, hash(vec2(mod(floor(bead.x), 96.0), lane + step(0.0, a) * 40.0))) * smoothstep(0.42, 0.2, abs(fract(bead.x) - 0.5)) * smoothstep(0.5, 0.2, abs(fract(bead.y) - 0.5));

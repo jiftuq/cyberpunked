@@ -1,8 +1,12 @@
 # Cyberpunked
 
-Fly a weathered twin-engine ship through an endless neon city at sunset. It runs in the browser on Three.js.
+Fly a weathered twin-engine ship anywhere you like over an endless neon city at sunset. It runs in the browser on Three.js.
 
-![The ship banking over a highway between neon towers, with the sun behind the skyline](docs/screenshot.jpg)
+![The ship above an expressway, with towers, searchlights and flying traffic running to a low sun](docs/screenshot.jpg)
+
+![The same city from the aerial view, with lit streets full of cars between the towers](docs/aerial.jpg)
+
+There is no route and no edge. Dive between the towers, follow the traffic, skim the river, or climb and look down on all of it. The city is busy without you: road and air traffic, trains, police chases, airships, crowds with umbrellas, birds, fireworks, giant screens and hologram fish.
 
 The city, ship, signs, music and sound effects are all generated in code. There are no model, image or audio files.
 
@@ -24,32 +28,38 @@ npm run dev
 |---|---|---|---|
 | Steer | WASD, arrows or mouse | Drag | Left stick |
 | Boost | Hold Space, Shift or click | Boost button | A or right trigger |
-| Roll | Q and E, or right-click | Double-tap a side | Bumpers |
+| Slow down | Hold F or X | Slow button | B or left trigger |
+| Change view: chase, aerial, nose | V or C | View button | Y |
+| Zoom the aerial view | Mouse wheel | | |
+| Barrel roll | Q and E, or right-click | Double-tap a side | Bumpers |
 | Pause | P or Esc | Pause button | Start |
 
-- Anything edged in red light and warning stripes can hit you, and so can traffic and lasers. Three hits end the run.
-- Pass close to a hazard to raise your multiplier, up to x8, and to charge the boost. The multiplier runs out if you play safe.
-- Teal cells charge the boost and mark a line to the next gap. Green crosses repair the hull.
-- Boosting doubles the points you earn for distance. A roll slips past a laser.
+- Jobs are optional. Fly through an amber beacon to pick up a package, then reach the teal one before the clock runs out.
+- Each delivery in a row raises the pay, up to eight times. Being late or losing the ship ends the streak.
+- Flying fast and close to buildings or traffic pays a little and charges the boost.
+- Shallow scrapes only slow you down. Three hard hits lose the ship, and you start again in clear air nearby.
 
-Add `?seed=42` to the address to fly the same course every time.
+Add `?seed=42` to the address for a different city. The same number always builds the same one.
 
 ## How it fits together
 
 | File | What it does |
 |---|---|
-| `src/path.js` | The corridor: a fixed curve that everything is placed along |
-| `src/course.js` | Lays obstacles and pickups, and guarantees a reachable gap |
-| `src/flight.js`, `src/rules.js` | Ship handling, collisions and scoring |
-| `src/city.js`, `src/signs.js`, `src/materials.js` | Buildings, neon and their shaders |
-| `src/ship.js`, `src/cars.js`, `src/obstacles.js` | Models |
-| `src/sky.js`, `src/env.js`, `src/post.js` | Sky, haze, motion blur, bloom and colour grade |
-| `src/main.js` | The loop, the camera and the menus |
+| `src/plan.js` | The city plan: streets, river, districts and every solid, worked out from the seed one block at a time |
+| `src/flight.js`, `src/rules.js` | Ship handling, collisions, jobs and scoring |
+| `src/traffic.js` | Where every vehicle is at any moment |
+| `src/city.js`, `src/batch.js` | Builds the blocks around you, in three levels of detail |
+| `src/materials.js`, `src/facade.js`, `src/signs.js` | Building, street and neon shaders and their textures |
+| `src/vehicles.js`, `src/ship.js`, `src/effects.js` | Traffic, trains, airships, people, birds, the ship, sparks and beacons |
+| `src/sky.js`, `src/topo.js`, `src/env.js`, `src/post.js` | Sky, sun shafts, haze, motion blur, bloom and colour grade |
+| `src/main.js` | The loop, the cameras and the menus |
 
-The first three rows have no rendering code, so the tests can fly the real course. One of them sends an autopilot, limited to the player's own controls, 30 km down each of 25 seeds and fails if it is ever hit:
+The first three rows have no rendering code, so the tests can fly the real city:
 
 ```bash
 npm test
 ```
 
-Resolution adjusts itself to hold the frame rate. The game also honours the system's reduced-motion setting.
+The game picks a level of detail from the graphics card, then adjusts resolution and view distance to hold the frame rate. It also honours the system's reduced-motion setting.
+
+For screenshots and debugging, `?manual=1` freezes the clock and exposes `window.game`. `?debug=1` exposes it while the game runs.

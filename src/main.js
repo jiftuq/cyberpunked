@@ -49,17 +49,32 @@ async function boot() {
     new Promise((r) => setTimeout(r, 1500)),
   ]);
 
+  // What the machine can carry. Pixels go first (see tune), then how far the city is built.
+  const TIERS = [{ reach: 6400, edge: 6400 }, { reach: 4400, edge: 4500 }, { reach: 2900, edge: 3000 }];
+  let tier = 0;
+  if (!params.has('manual')) {
+    const gl = renderer.getContext();
+    const name = String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+    if (/swiftshader|llvmpipe|basic render/i.test(name)) tier = 2;
+    else if (coarse || (/intel/i.test(name) && !/arc/i.test(name)) || /mali|adreno|powervr/i.test(name)) tier = 1;
+  }
+
+  // Let the title paint before the heavy lifting starts.
+  await new Promise((r) => setTimeout(r, 60));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 1.5, 9600);
-  const post = createPost(renderer, coarse ? 2 : 4);
+  const post = createPost(renderer, tier ? 2 : 4);
   const panels = bakeFacades(renderer, coarse ? 512 : 1024);
   shared.uShape.value = panels.shape;
   shared.uStuff.value = panels.stuff;
   const sky = createSky(renderer);
   const atlas = createSignAtlas();
   const city = createCity(atlas);
+  const setTier = (n) => { tier = clamp(n, 0, TIERS.length - 1); city.reach = TIERS[tier].reach; };
+  setTier(tier);
+  shared.uEdge.value = TIERS[tier].edge;
   const topo = createTopo(renderer, scene);
-  const vehicles = createVehicles(city.mats.screen, atlas, { light: coarse });
+  const vehicles = createVehicles(city.mats.screen, atlas, { light: tier > 0 });
   const ship = createShip();
   const fx = createEffects();
   scene.environment = sky.environment;
@@ -73,8 +88,10 @@ async function boot() {
   const wash = new THREE.PointLight('#ff3a20', 0, 60, 1.6);
   scene.add(sky.group, city.group, vehicles.group, ship.group, fx.group, rim, rim.target, fill, fill.target, wash);
 
+  const fly = document.getElementById('fly');
   const hud = createHud();
   const audio = createAudio();
+  vehicles.onFirework = audio.firework;
   const plan = new City(SEED);
   city.use(plan);
 
@@ -88,6 +105,7 @@ async function boot() {
   let fadeTo = 1;
   let afterFade = null;
   let wreck = null;
+  let struck = { x: 0, y: 1, z: 0 };
   let boostEase = 0;
   let sparkGap = 0;
   let shift = 0;
@@ -97,21 +115,6 @@ async function boot() {
   let drawnCity = -1;
   let tick = 0;
   const origin = city.origin;
-
-  // What the machine can carry. Pixels go first (see tune), then how far the city is built.
-  const TIERS = [{ reach: 6400, edge: 6400 }, { reach: 4400, edge: 4500 }, { reach: 2900, edge: 3000 }];
-  let tier = 0;
-  function setTier(n) {
-    tier = clamp(n, 0, TIERS.length - 1);
-    city.reach = TIERS[tier].reach;
-  }
-  if (!params.has('manual')) {
-    const gl = renderer.getContext();
-    const name = String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
-    if (/swiftshader|llvmpipe|basic render/i.test(name)) setTier(2);
-    else if (coarse || (/intel/i.test(name) && !/arc/i.test(name)) || /mali|adreno|powervr/i.test(name)) setTier(1);
-    shared.uEdge.value = TIERS[tier].edge;
-  }
 
   // The camera: which view, how far through the change to it, and what each one remembers.
   let view = 0;
@@ -126,6 +129,7 @@ async function boot() {
   const look = new THREE.Vector3();
   const velocity = new THREE.Vector3();
   const spot = new THREE.Vector3();
+  const side = {};
   const sightline = { x: NaN, z: NaN, list: [] };
 
   /** True position to drawing position. */
@@ -158,6 +162,7 @@ async function boot() {
         fx.sparks.burst(spot, 4, { speed: 16, size: 0.7, life: 0.5, drift: [f.vx * 0.5 + data.x * 12, f.vy * 0.5 + 6, f.vz * 0.5 + data.z * 12] });
       }
     } else if (type === 'hit') {
+      struck = data.at;
       shake = 1;
       hurt = 1;
       slow = 0.32;
@@ -166,7 +171,14 @@ async function boot() {
       audio.hit(data.hull <= 0);
       if (data.hull === 1) hud.call('Last plate', 'hit');
     } else if (type === 'dead') {
-      wreck = { t: 0, spin: Math.random() < 0.5 ? -1 : 1, blown: false };
+      // Knocked back off whatever it was, while the camera stays put and watches.
+      const f = run.flight;
+      const into = Math.min(0, f.vx * struck.x + f.vy * struck.y + f.vz * struck.z);
+      f.vx -= struck.x * into * 1.6;
+      f.vy += 9 - struck.y * into * 1.6;
+      f.vz -= struck.z * into * 1.6;
+      const from = eyes[0].at;
+      wreck = { t: 0, spin: Math.random() < 0.5 ? -1 : 1, blown: false, eye: { x: from.x + origin.x, y: from.y, z: from.z + origin.z } };
     }
   };
 
@@ -197,7 +209,7 @@ async function boot() {
   }
 
   function play() {
-    if (afterFade || state === 'play' || state === 'pause') return;
+    if (fly.disabled || afterFade || state === 'play' || state === 'pause') return;
     audio.start();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     cut(() => {
@@ -358,6 +370,15 @@ async function boot() {
       roll = lerp(a.roll, b.roll, k);
       inside = (view === 2 ? k : 0) + (lastView === 2 ? 1 - k : 0);
     }
+    if (wreck && view !== 1) {
+      const k = smoothstep(0, 0.35, wreck.t);
+      here(wreck.eye, eye);
+      camera.position.lerp(eye.setY(eye.y + wreck.t * 0.8), k);
+      look.lerp(at, k);
+      fov = 58;
+      roll *= 1 - k;
+      inside = 0;
+    }
     const close = 1 - (view === 1 ? turnover : 0) * 0.8;
     const jolt = (calm ? 0.25 : 1) * (shake * shake * 1.5 + speedy * 0.05) * close;
     camera.position.x += Math.sin(clock * 71) * jolt;
@@ -393,12 +414,22 @@ async function boot() {
     const f = run.flight;
     wreck.t += dt;
     f.vy -= 24 * dt;
-    f.x += f.vx * dt * 0.6;
+    f.x += f.vx * dt * 0.7;
     f.y = Math.max(1.5, f.y + f.vy * dt);
-    f.z += f.vz * dt * 0.6;
-    const landed = plan.distance(f.x, f.y, f.z) < 1.2;
+    f.z += f.vz * dt * 0.7;
+    const d = plan.distance(f.x, f.y, f.z, side);
+    if (d < 2.6 && side.mass) {
+      const into = Math.min(0, f.vx * side.nx + f.vy * side.ny + f.vz * side.nz);
+      f.x += side.nx * (2.6 - d);
+      f.y += side.ny * (2.6 - d);
+      f.z += side.nz * (2.6 - d);
+      f.vx -= side.nx * into * 1.5;
+      f.vy -= side.ny * into * 1.5;
+      f.vz -= side.nz * into * 1.5;
+    }
+    const landed = f.y < 2.6 || (d < 2.6 && side.ny > 0.7);
     if (!wreck.blown && Math.random() < 0.6) fx.sparks.burst(ship.group.position, 2, { color: [2.4, 0.8, 0.2], speed: 8, size: 2.2, life: 0.8 });
-    if (!wreck.blown && (wreck.t > 1.05 || (landed && wreck.t > 0.12))) {
+    if (!wreck.blown && (wreck.t > 1.05 || (landed && wreck.t > 0.2))) {
       wreck.blown = true;
       f.vx = f.vy = f.vz = 0;
       shake = 1.2;
@@ -497,10 +528,11 @@ async function boot() {
     spot.applyMatrix4(camera.projectionMatrix);
     let [x, y] = [spot.x, -spot.y];
     if (behind) { x = -x; y = Math.abs(y) + 1; }
-    const off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.82;
+    const wide = innerWidth < 560 ? 0.80 : 0.88;
+    const off = behind || Math.abs(x) > wide + 0.02 || Math.abs(y) > 0.82;
     const a = Math.atan2(y, x);
     if (off) {
-      const k = Math.min(0.88 / Math.max(Math.abs(Math.cos(a)), 1e-3), 0.70 / Math.max(Math.abs(Math.sin(a)), 1e-3));
+      const k = Math.min(wide / Math.max(Math.abs(Math.cos(a)), 1e-3), 0.70 / Math.max(Math.abs(Math.sin(a)), 1e-3));
       x = Math.cos(a) * k;
       y = Math.sin(a) * k;
     }
@@ -580,16 +612,18 @@ async function boot() {
   begin();
   place(0);
   survey(params.has('manual') ? 1e9 : 900);
+  await renderer.compileAsync(scene, camera);
+  fly.textContent = 'Fly';
+  fly.disabled = false;
 
-  if (params.has('manual')) {
-    // For screenshots and tests: nothing moves until told to.
-    fade = 1;
+  const manual = params.has('manual');
+  if (manual || params.has('debug')) {
     window.game = {
-      step(n = 1, dt = 1 / 60) {
+      step(n = 1, dt = 1 / 60, frames = 2) {
         for (let i = 0; i < n; i++) {
           renderer.info.reset();
           step(dt);
-          if (i >= n - 2) draw(dt); // two, so motion blur has a previous frame
+          if (i >= n - frames) draw(dt); // two, so motion blur has a previous frame
         }
         const f = run.flight;
         return { x: f.x, y: f.y, z: f.z, hull: run.hull, credits: run.credits, state, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, regions: city.regions.size, blocks: city.blocks.size };
@@ -610,6 +644,10 @@ async function boot() {
       /** Draws from wherever the camera has been put. */
       paint() { ship.group.visible = true; post.cut(); draw(1 / 60); draw(1 / 60); },
     };
+  }
+  if (manual) {
+    // For screenshots and tests: nothing moves until told to.
+    fade = 1;
     draw(1 / 60);
     return;
   }
