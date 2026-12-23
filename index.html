@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cyberpunked</title>
+  <meta name="claude:search" content="A 3D flight game in the browser. You steer a weathered twin-engine ship through an endless neon city at sunset, dodging bridges, traffic, giant signs and lasers. Close passes raise a score multiplier and charge the boost. Plays with keyboard, mouse, touch or gamepad. An endless runner seen from a chase camera, in the spirit of Star Fox.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f10">
+  <meta name="description" content="Fly a weathered twin-engine ship through an endless neon city at sunset.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310181a'/%3E%3Ccircle cx='10' cy='18' r='5' fill='%23ffb454' stroke='%23a3271b' stroke-width='2.5'/%3E%3Ccircle cx='22' cy='18' r='5' fill='%23ffb454' stroke='%23a3271b' stroke-width='2.5'/%3E%3C/svg%3E">
+</head>
+<body data-state="title">
+  <canvas id="view" aria-label="The game: a ship flying through a neon city"></canvas>
+
+  <div id="hud" aria-hidden="true">
+    <div class="score"><b id="score">0</b><span id="combo"><i id="combo-n">x1</i><u><s id="combo-left"></s></u></span></div>
+    <div class="hull"><span>Hull</span><i></i><i></i><i></i></div>
+    <div class="drive">
+      <div><b id="speed">0</b><span>km/h</span></div>
+      <div class="tank"><s id="tank"></s></div>
+      <span class="tank-label">Boost</span>
+    </div>
+    <p id="call"></p>
+  </div>
+
+  <nav>
+    <button id="mute" type="button" aria-pressed="false">Sound on</button>
+    <button id="pause" type="button">Pause</button>
+  </nav>
+  <button id="boost" type="button" tabindex="-1">Boost</button>
+
+  <section id="title">
+    <h1>Cyberpunked</h1>
+    <p>Thread the city at sunset. Teal cells and close passes charge the boost.</p>
+    <button class="go" type="button" data-go>Fly</button>
+    <p class="best" data-best></p>
+    <dl class="keys">
+      <div><dt>Steer</dt><dd>WASD, arrows or mouse</dd></div>
+      <div><dt>Boost</dt><dd>Hold Space, Shift or click</dd></div>
+      <div><dt>Roll</dt><dd>Q and E, slips past lasers</dd></div>
+    </dl>
+    <dl class="touches">
+      <div><dt>Steer</dt><dd>Drag anywhere</dd></div>
+      <div><dt>Boost</dt><dd>Hold the button</dd></div>
+      <div><dt>Roll</dt><dd>Double-tap a side, slips past lasers</dd></div>
+    </dl>
+  </section>
+
+  <section id="paused">
+    <h2>Paused</h2>
+    <button class="go" type="button" data-resume>Resume</button>
+    <button class="quiet" type="button" data-quit>End run</button>
+  </section>
+
+  <section id="over" aria-live="polite">
+    <h2 id="over-title">Hull lost</h2>
+    <p class="final"><b id="final">0</b><span id="final-note"></span></p>
+    <dl class="tally">
+      <div><dt>Distance</dt><dd id="t-distance"></dd></div>
+      <div><dt>Close passes</dt><dd id="t-near"></dd></div>
+      <div><dt>Cells</dt><dd id="t-cells"></dd></div>
+      <div><dt>Top multiplier</dt><dd id="t-combo"></dd></div>
+    </dl>
+    <button class="go" type="button" data-go>Fly again</button>
+  </section>
+
+  <div id="failed" hidden>
+    <h2>This game needs WebGL 2</h2>
+    <p>Your browser has it turned off or doesn't support it. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.</p>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
