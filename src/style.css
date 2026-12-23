@@ -1,3 +1,6 @@
+/* M PLUS Rounded 1c, cut down to the characters the neon signs use. */
+@font-face { font-family: Signs; src: url('./assets/signs.woff2') format('woff2'); }
+
 :root {
   color-scheme: dark;
   --cream: #f1e6d0;
@@ -66,6 +69,7 @@ dd { font-size: 17px; font-weight: 600; }
 [data-state=pause] #paused { grid-template-columns: max-content max-content; }
 #paused h2 { grid-column: 1 / -1; margin-bottom: 22px; }
 #paused .quiet { grid-column: 2; }
+#paused .thanks { grid-column: 1 / -1; max-width: 46ch; margin-top: 28px; font-size: 14px; opacity: 0.75; }
 .final { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin: 14px 0 20px; }
 .final b { font: 400 clamp(44px, 10vw, 112px)/1 var(--display); letter-spacing: -0.05em; color: var(--amber); font-variant-numeric: tabular-nums; }
 .final span { font-size: 20px; }

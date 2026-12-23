@@ -71,14 +71,16 @@ float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 3
 `;
 
 export const HAZE = /* glsl */ `
-uniform vec3 uSun; uniform float uEdge;
+uniform vec3 uSun; uniform float uEdge; uniform sampler2D uSky;
+vec3 skyIn(vec3 d, float lod) { return textureLod(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5), lod).rgb; }
+/** Dimmer than the sky behind it, so towers stand out dark against the evening. */
 vec3 hazeColor(vec3 dir) {
   float s = max(dot(normalize(vec3(dir.x, max(dir.y, 0.0) * 0.8, dir.z)), uSun), 0.0);
-  vec3 c = mix(vec3(0.062, 0.118, 0.150), vec3(0.215, 0.190, 0.180), pow(s, 4.0));
-  c = mix(c, vec3(0.92, 0.46, 0.22), pow(s, 22.0) * 0.72);
+  vec3 c = mix(vec3(0.050, 0.076, 0.084), vec3(0.142, 0.130, 0.114), pow(s, 3.0));
+  c = mix(c, vec3(0.44, 0.29, 0.18), pow(s, 36.0) * 0.55);
   // Looking down it is the city's own light that fills the air.
   float low = smoothstep(-0.02, -0.55, dir.y);
-  return mix(c, vec3(0.118, 0.062, 0.050), low * 0.80);
+  return mix(c, vec3(0.056, 0.038, 0.028), low * 0.80);
 }
 /** Optical depth to a point: air that thins with height, over a thin even haze. */
 float hazeDepth(vec3 v) {
@@ -86,15 +88,17 @@ float hazeDepth(vec3 v) {
   float y0 = max(cameraPosition.y, 0.0) / H, y1 = max(cameraPosition.y + v.y, 0.0) / H;
   float e0 = exp(-y0), e1 = exp(-y1), dy = y1 - y0;
   float m = abs(dy) < 0.02 ? 0.5 * (e0 + e1) : (e0 - e1) / dy;
-  return length(v) * (m * 0.00080 + 0.000115);
+  return length(v) * (m * 0.00078 + 0.000150);
 }
 float hazeAmount(vec3 v) { return 1.0 - exp(-hazeDepth(v)); }
-/** The built world always ends inside the haze. */
+/** The built world ends by melting into the sky. */
 float hazeEdge(vec3 v) { return smoothstep(uEdge * 0.62, uEdge * 0.97, length(v.xz)); }
 vec3 applyHaze(vec3 c, vec3 world, float through) {
   vec3 v = world - cameraPosition;
-  vec3 air = hazeColor(normalize(v));
-  return mix(mix(c, air, hazeAmount(v) * through), air, hazeEdge(v));
+  vec3 dir = normalize(v);
+  float edge = hazeEdge(v);
+  c = mix(c, hazeColor(dir), hazeAmount(v) * through);
+  return edge > 0.0 ? mix(c, skyIn(dir, 0.0), edge) : c;
 }
 `;
 

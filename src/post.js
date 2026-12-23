@@ -47,7 +47,7 @@ export function createPost(renderer, samples) {
       vec3 dir = ray / len;
       len = min(len, 1500.0);
       float s = max(dot(dir, uSun), 0.0);
-      vec3 sun = vec3(1.0, 0.52, 0.22) * (0.10 + 0.55 * pow(s, 4.0) + 1.5 * pow(s, 24.0));
+      vec3 sun = vec3(1.0, 0.66, 0.38) * (0.04 + 0.15 * pow(s, 4.0) + 0.36 * pow(s, 24.0));
       float j = noise(gl_FragCoord.xy + uShift);
       vec3 sum = vec3(0.0);
       float thick = 0.0, was = 0.0;
@@ -60,7 +60,7 @@ export function createPost(renderer, samples) {
         float smoke = 0.55 + 0.9 * textureLod(uNoise, p.xz / 512.0 + vec2(uTime * 0.004, p.y * 0.004), 1.0).r;
         float rho = (exp(-max(p.y, 0.0) / 150.0) * 0.00125 + 0.00006) * smoke;
         thick += rho * step_;
-        sum += (sun * sunAt(p) + neonAt(p) * 0.26) * rho * step_ * exp(-thick);
+        sum += (sun * sunAt(p) + neonAt(p) * 0.34) * rho * step_ * exp(-thick);
       }
       gl_FragColor = vec4(sum, 1.0);
     }`, {
@@ -145,8 +145,9 @@ export function createPost(renderer, samples) {
       vec3 c = vec3(texture2D(tColor, vUv - o).r, texture2D(tColor, vUv).g, texture2D(tColor, vUv + o).b);
       c += texture2D(tBloom, vUv).rgb * vec3(0.115, 0.100, 0.092);
       c *= 1.0 - 0.95 * smoothstep(0.12, 0.62, r2);
-      c = film(c * 1.52);
+      c = film(c * 1.42);
       c = pow(c, vec3(1.0 / 2.2));
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.30);
       // Teal in the shadows, amber in the lights.
       float l = dot(c, vec3(0.30, 0.59, 0.11));
       c += mix(vec3(-0.004, 0.012, 0.016), vec3(0.020, 0.006, -0.016), smoothstep(0.1, 0.8, l));

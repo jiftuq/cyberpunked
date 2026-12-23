@@ -31,9 +31,9 @@ function bakeSky(renderer) {
         vec3 zenith = vec3(0.085, 0.165, 0.200);
         vec3 mid = vec3(0.205, 0.290, 0.275);
         vec3 col = mix(mid, zenith, smoothstep(0.02, 0.62, up));
-        vec3 horizon = mix(vec3(0.200, 0.235, 0.215), vec3(0.90, 0.56, 0.27), pow(s, 6.0));
+        vec3 horizon = mix(vec3(0.200, 0.235, 0.215), vec3(0.74, 0.55, 0.36), pow(s, 6.0));
         col = mix(col, horizon, exp(-up * 6.5));
-        col += vec3(1.0, 0.55, 0.22) * pow(s, 22.0) * 0.55 + vec3(1.0, 0.70, 0.36) * pow(s, 260.0) * 2.6;
+        col += vec3(1.0, 0.66, 0.36) * pow(s, 70.0) * 0.30 + vec3(1.0, 0.74, 0.42) * pow(s, 1400.0) * 5.0;
 
         // Broken cloud on a flat layer, lit from below and behind by the sun.
         vec2 p = dir.xz / (up + 0.10) * 0.058;

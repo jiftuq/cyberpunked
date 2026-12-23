@@ -2,13 +2,13 @@
 
 Fly a weathered twin-engine ship anywhere you like over an endless neon city at sunset. It runs in the browser on Three.js.
 
-![The ship above an expressway, with towers, searchlights and flying traffic running to a low sun](docs/screenshot.jpg)
+![The ship above an expressway, with neon signs and ad screens on dark towers, and traffic below](docs/screenshot.jpg)
 
 ![The same city from the aerial view, with lit streets full of cars between the towers](docs/aerial.jpg)
 
-There is no route and no edge. Dive between the towers, follow the traffic, skim the river, or climb and look down on all of it. The city is busy without you: road and air traffic, trains, police chases, airships, crowds with umbrellas, birds, fireworks, giant screens and hologram fish.
+There is no route and no edge. Dive between the towers, follow the traffic, skim the river, or climb and look down on all of it. The city is busy without you: road and air traffic, trains, police chases, airships, crowds with umbrellas, birds, fireworks, giant ad screens and hologram fish.
 
-The city, ship, signs, music and sound effects are all generated in code. There are no model, image or audio files.
+The city, ship, music and sound effects are generated in code. The ads for things nobody sells are made from public-domain art and NASA pictures, listed in [CREDITS.md](CREDITS.md).
 
 ## Run it
 
@@ -49,7 +49,7 @@ Add `?seed=42` to the address for a different city. The same number always build
 | `src/flight.js`, `src/rules.js` | Ship handling, collisions, jobs and scoring |
 | `src/traffic.js` | Where every vehicle is at any moment |
 | `src/city.js`, `src/batch.js` | Builds the blocks around you, in three levels of detail |
-| `src/materials.js`, `src/facade.js`, `src/signs.js` | Building, street and neon shaders and their textures |
+| `src/materials.js`, `src/facade.js`, `src/signs.js`, `src/ads.js` | Building, street, neon and ad-screen shaders and their textures |
 | `src/vehicles.js`, `src/ship.js`, `src/effects.js` | Traffic, trains, airships, people, birds, the ship, sparks and beacons |
 | `src/sky.js`, `src/topo.js`, `src/env.js`, `src/post.js` | Sky, sun shafts, haze, motion blur, bloom and colour grade |
 | `src/main.js` | The loop, the cameras and the menus |

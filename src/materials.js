@@ -39,7 +39,7 @@ export const buildingMaterial = (round = false) => new THREE.ShaderMaterial({
     }`,
   fragmentShader: /* glsl */ `
     varying vec3 vWorld; varying vec3 vN; varying vec3 vX; varying float vUp; varying vec2 vWall; varying vec2 vSize; flat varying vec4 vData; flat varying float vBase;
-    uniform sampler2D uNoise; uniform sampler2D uSky; uniform float uTime;
+    uniform sampler2D uNoise; uniform float uTime;
     uniform sampler2DArray uShape; uniform sampler2DArray uStuff;
     ${HAZE}
     ${HASH}
@@ -49,8 +49,8 @@ export const buildingMaterial = (round = false) => new THREE.ShaderMaterial({
 
     vec3 lampColor(float k, float warm) {
       vec3 c = mix(vec3(1.0, 0.46, 0.15), vec3(1.0, 0.76, 0.44), fract(k * 7.0));
-      c = mix(c, vec3(0.62, 0.88, 1.0), step(0.74 + warm * 0.16, k));
-      return mix(c, neonTint(fract(k * 91.0)), step(0.945, k));
+      c = mix(c, vec3(0.74, 0.90, 1.0), step(0.66 + warm * 0.20, k));
+      return mix(c, neonTint(fract(k * 91.0)), step(0.978, k));
     }
     /** Which windows are lit. Whole floors go dark together, and now and then someone reaches for a switch. */
     float isOn(vec2 id, float seed, float lit) {
@@ -59,17 +59,13 @@ export const buildingMaterial = (round = false) => new THREE.ShaderMaterial({
       float beat = floor(uTime / (7.0 + 23.0 * hash(id.yx + seed * 31.0)) + r * 9.0);
       float who = hash(id + seed * 61.0);
       r = mix(r, hash(vec2(beat, who * 311.0)), step(0.90, who));
-      return step(1.0 - lit * (0.18 + 1.6 * block * block), r);
+      return step(1.0 - lit * (0.05 + 1.15 * block * block * block), r);
     }
     vec3 lamps(vec2 g, float s, float seed, float lit, float warm) {
       vec2 q = g / s, id = floor(q), f = fract(q);
-      float shape = smoothstep(0.14, 0.24, f.x) * smoothstep(0.86, 0.76, f.x) * smoothstep(0.28, 0.36, f.y) * smoothstep(0.84, 0.76, f.y);
-      return lampColor(hash(id.yx + seed * 77.0), warm) * isOn(id, seed, lit) * shape * (0.25 + 4.6 * pow(hash(id + 3.3 + seed), 3.5));
+      float shape = smoothstep(0.20, 0.32, f.x) * smoothstep(0.80, 0.68, f.x) * smoothstep(0.32, 0.42, f.y) * smoothstep(0.80, 0.70, f.y);
+      return lampColor(hash(id.yx + seed * 77.0), warm) * isOn(id, seed, lit) * shape * (0.50 + 8.5 * pow(hash(id + 3.3 + seed), 3.5));
     }
-    vec3 skyColor(vec3 d) {
-      return textureLod(uSky, vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5), 2.0).rgb;
-    }
-
     void main() {
       float seed = vData.x, lit = vData.y, warm = vData.z, style = vData.w;
       vec3 toCam = cameraPosition - vWorld;
@@ -82,9 +78,9 @@ export const buildingMaterial = (round = false) => new THREE.ShaderMaterial({
       vec3 n = N;
       float y = vWorld.y;
 
-      vec3 paint = mix(vec3(0.085, 0.105, 0.118), vec3(0.155, 0.112, 0.080), smoothstep(0.25, 0.75, warm));
-      paint = mix(paint, vec3(0.190, 0.180, 0.158), step(0.80, fract(seed * 7.7)));
-      paint = mix(paint, vec3(0.140, 0.058, 0.044), step(0.90, fract(seed * 13.3)));
+      vec3 paint = mix(vec3(0.072, 0.086, 0.092), vec3(0.108, 0.092, 0.076), smoothstep(0.25, 0.75, warm));
+      paint = mix(paint, vec3(0.145, 0.138, 0.124), step(0.82, fract(seed * 7.7)));
+      paint = mix(paint, vec3(0.105, 0.052, 0.042), step(0.92, fract(seed * 13.3)));
       vec4 grime = texture2D(uNoise, vWall * 0.013 + seed * 7.0);
       vec3 base = paint, glow = vec3(0.0);
       float occ = 1.0, shine = 0.0;
@@ -142,7 +138,7 @@ export const buildingMaterial = (round = false) => new THREE.ShaderMaterial({
           if (close > 0.0 && stuff.g > 0.02) {
             float on = isOn(id, seed, lit);
             float k = hash(id.yx + seed * 77.0);
-            float power = 0.35 + 3.4 * pow(hash(id + 3.3 + seed), 3.0);
+            float power = 0.45 + 4.2 * pow(hash(id + 3.3 + seed), 3.0);
             vec3 lamp = lampColor(k, warm);
             // A room behind the glass: ceiling light, side walls, something against the back.
             vec3 rd = vec3(dot(-V, T), dot(-V, B), max(dot(V, N), 0.05));
@@ -207,20 +203,23 @@ export const buildingMaterial = (round = false) => new THREE.ShaderMaterial({
       // Sky from above, street from below, sun from the side, neon from everywhere.
       vec3 out_ = vWorld + N * 6.5;
       float open = skyAt(out_);
-      vec3 light = mix(vec3(0.16, 0.12, 0.10), vec3(0.56, 0.86, 1.02), n.y * 0.5 + 0.5) * (0.20 + 0.95 * open);
-      light += vec3(3.6, 1.45, 0.52) * exp(-max(y, 0.0) / 17.0) * (0.55 - 0.45 * n.y) * (0.6 + 0.8 * grime.g);
-      light += neonAt(out_) * (0.75 + 0.25 * n.y) * 1.0;
+      vec3 light = mix(vec3(0.16, 0.12, 0.10), vec3(0.56, 0.80, 0.92), n.y * 0.5 + 0.5) * (0.05 + 0.36 * open);
+      light += vec3(2.3, 1.15, 0.48) * exp(-max(y, 0.0) / 15.0) * (0.55 - 0.45 * n.y) * (0.6 + 0.8 * grime.g);
+      // Strong beside a sign, gone a few storeys away: patches of colour on dark walls.
+      vec3 neon = neonAt(out_);
+      float bright = dot(neon, vec3(0.4));
+      light += neon * (0.75 + 0.25 * n.y) * 2.6 * bright / (bright + 0.55);
       float sun = max(dot(n, uSun), 0.0) * step(0.0, dot(N, uSun));
-      light += vec3(15.0, 7.4, 3.1) * sun * sunAt(vWorld + N * 9.0);
+      light += vec3(7.5, 4.3, 2.3) * sun * sunAt(vWorld + N * 9.0);
       vec3 c = base * light * occ;
 
       if (shine > 0.01) {
         vec3 r = reflect(-V, normalize(mix(n, N, 0.8)));
         float f = 0.05 + 0.75 * pow(1.0 - max(dot(V, N), 0.0), 4.0);
-        c += skyColor(r) * f * shine * smoothstep(-0.1, 0.25, r.y + open * 0.4 - 0.2) * (0.25 + 0.75 * open);
+        c += skyIn(r, 2.0) * f * shine * smoothstep(-0.1, 0.25, r.y + open * 0.4 - 0.2) * (0.25 + 0.75 * open);
       }
       // Edges against the sun catch it.
-      c += vec3(0.95, 0.46, 0.18) * pow(1.0 - abs(dot(V, N)), 5.0) * pow(max(dot(-V, uSun), 0.0), 3.0) * 0.34 * open;
+      c += vec3(0.70, 0.42, 0.22) * pow(1.0 - abs(dot(V, N)), 5.0) * pow(max(dot(-V, uSun), 0.0), 3.0) * 0.34 * open;
       c = applyHaze(c + glow, vWorld, 1.0 - 0.35 * clamp(dot(glow, vec3(0.4)), 0.0, 1.0));
       gl_FragColor = vec4(c, 1.0);
     }`,
@@ -251,93 +250,78 @@ export const signMaterial = (texture) => new THREE.ShaderMaterial({
       // Some signs light up letter by letter, others have a band of light running through them.
       float run = 1.0;
       if (vSeed > 0.55 && vSeed < 0.80) { float t = fract(uTime * 0.45 + vSeed * 17.0) * 1.6 - 0.3; run = 0.55 + 1.5 * exp(-pow((mix(vQ.x, 1.0 - vQ.y, step(vSeed, 0.68)) - t) * 7.0, 2.0)); }
-      vec3 c = vec3(0.008) + (vB * m.g * 1.25 + vA * m.r * 4.2) * vOn * run;
+      vec3 c = vec3(0.008) + (vB * m.g * 0.80 + vA * m.r * 2.7) * vOn * run;
       c = applyHaze(c, vWorld, 0.62);
       gl_FragColor = vec4(c, 1.0);
     }`,
 });
 
 /**
- * Building-sized screens that never stop selling. aRect: atlas cell for lettering or a picture;
- * aA: average colour (what it casts on the street) and a seed; aB: second colour.
+ * Building-sized screens that never stop selling. aRect: 0 upright or 1 wide, then the three
+ * pictures it plays; aA: what it casts on the street, and a seed.
  */
 export const screenMaterial = (texture) => new THREE.ShaderMaterial({
-  uniforms: { ...shared, uMap: { value: texture } },
+  uniforms: { ...shared, uAds: { value: texture } },
   vertexShader: /* glsl */ `
     attribute vec4 aRect; attribute vec4 aA; attribute vec3 aB;
-    varying vec3 vWorld; varying vec2 vQ; varying vec2 vDim; flat varying vec4 vRect; flat varying vec4 vA; flat varying vec3 vB;
+    varying vec3 vWorld; varying vec2 vQ; flat varying vec2 vDim; flat varying vec4 vShow; flat varying float vSeed;
     void main() {
-      vQ = uv; vRect = aRect; vA = aA; vB = aB;
+      vQ = uv; vShow = aRect; vSeed = aA.w;
       vDim = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
       ${PLACE}
     }`,
   fragmentShader: /* glsl */ `
-    varying vec3 vWorld; varying vec2 vQ; varying vec2 vDim; flat varying vec4 vRect; flat varying vec4 vA; flat varying vec3 vB;
-    uniform sampler2D uMap; uniform sampler2D uNoise; uniform float uTime;
+    varying vec3 vWorld; varying vec2 vQ; flat varying vec2 vDim; flat varying vec4 vShow; flat varying float vSeed;
+    uniform sampler2D uAds; uniform float uTime;
     ${HAZE}
     ${HASH}
-    vec2 art(vec2 q) { return texture2D(uMap, vRect.xy + clamp(q, 0.01, 0.99) * vRect.zw).rg; }
+    float play(float n) { n = mod(n, 3.0); return n < 0.5 ? vShow.y : n < 1.5 ? vShow.z : vShow.w; }
+    vec3 ad(float i, vec2 q, vec2 dx, vec2 dy) {
+      bool wide = vShow.x > 0.5;
+      vec2 size = wide ? vec2(0.25) : vec2(0.125, 0.5);
+      vec2 at = wide ? vec2(mod(i, 4.0) * 0.25, i < 3.5 ? 0.25 : 0.0) : vec2(i * 0.125, 0.5);
+      // Keep clear of the next picture, by more the smaller this one is drawn.
+      vec2 pad = min(max(abs(dx), abs(dy)) * size * 0.8 + 0.0003, size * 0.2);
+      return textureGrad(uAds, at + clamp(q * size, pad, size - pad), dx * size, dy * size).rgb;
+    }
     void main() {
-      float seed = vA.w, t = uTime + seed * 100.0;
-      vec2 q = vQ, m = q * vDim;
-      // Each screen shows a run of spots, a few seconds each, with a glitch at the cut.
-      float slot = t / 6.5, spot = floor(slot), phase = fract(slot);
-      float kind = floor(hash(vec2(spot, seed * 53.0)) * 6.0);
-      float cut = smoothstep(0.045, 0.0, phase) + smoothstep(0.985, 1.0, phase);
-      q.x += cut * (hash(vec2(floor(q.y * 30.0), floor(t * 24.0))) - 0.5) * 0.5;
-      vec3 A = mix(vA.rgb, vA.gbr, step(0.7, hash(vec2(spot, seed + 3.0)))), Bc = vB;
-      vec3 c;
-      float aspect = vDim.x / vDim.y;
-      if (kind < 1.0) {
-        // A picture, breathing slowly closer.
-        float z = 1.0 - 0.16 * phase;
-        vec2 a = art((q - 0.5) * vec2(1.0, 1.0) * z + 0.5);
-        c = Bc * (0.35 + 0.9 * a.g) * (0.7 + 0.5 * q.y) + A * a.r * 2.4;
-      } else if (kind < 2.0) {
-        // Ripples from a wandering point.
-        vec2 o = (q - 0.5 - 0.2 * vec2(sin(t * 0.5), cos(t * 0.37))) * vec2(aspect, 1.0);
-        float d = length(o);
-        float w = 0.5 + 0.5 * sin(d * 34.0 - t * 5.0);
-        c = mix(Bc * 0.5, A * 1.7, w * w * exp(-d * 1.4)) + A.brg * 0.7 * smoothstep(0.92, 1.0, w);
-      } else if (kind < 3.0) {
-        // Falling columns of characters.
-        vec2 g = vec2(q.x * max(4.0, floor(vDim.x / 3.4)), q.y * vDim.y / 3.4);
-        float col = floor(g.x), sp = 2.0 + 5.0 * hash(vec2(col, seed));
-        float row = floor(g.y + t * sp);
-        float head = fract((g.y + t * sp) / 18.0 + hash(vec2(col, 4.0)));
-        vec2 f = fract(vec2(g.x, g.y + t * sp));
-        vec2 a = art(vec2((floor(hash(vec2(col, row)) * 5.0) + 0.1 + f.x * 0.8) / 5.0, 0.12 + f.y * 0.76));
-        c = A * a.r * (0.25 + 3.0 * pow(1.0 - head, 5.0)) + Bc * 0.16;
-      } else if (kind < 4.0) {
-        // An eye that follows nobody in particular.
-        vec2 o = (q - 0.5) * vec2(aspect, 1.0) / min(aspect, 1.0) * 1.15;
-        float lid = 0.30 * (1.0 - smoothstep(0.90, 0.95, fract(t * 0.21)) * (1.0 - smoothstep(0.95, 1.0, fract(t * 0.21))));
-        float open = lid - o.x * o.x * 1.3 - abs(o.y);
-        vec2 e = o - vec2(0.10 * sin(t * 0.7) * step(0.0, sin(t * 0.31)), 0.0);
-        float r = length(e), an = atan(e.y, e.x);
-        vec3 iris = mix(A * 2.4, Bc * 1.6, 0.5 + 0.5 * sin(an * 22.0 + r * 40.0)) * smoothstep(0.17, 0.155, r) * smoothstep(0.060, 0.075, r);
-        c = mix(Bc * (0.35 + 0.2 * sin(m.y * 0.8 + t * 3.0)), vec3(1.1, 1.0, 0.95) * smoothstep(0.18, 0.17, r) * 0.0 + mix(vec3(0.9), iris, step(r, 0.17)), smoothstep(0.0, 0.015, open));
-        c += vec3(2.0) * smoothstep(0.025, 0.015, length(e - vec2(0.04, 0.05)));
-      } else if (kind < 5.0) {
-        // Chevrons on the march.
-        float s = fract((q.y * vDim.y + abs(q.x - 0.5) * vDim.x * 0.9) / 9.0 - t * 0.9);
-        c = mix(Bc * 0.6, A * 1.9, smoothstep(0.48, 0.52, s) * smoothstep(1.0, 0.96, s));
-      } else {
-        // Sun over a neon sea.
-        float hz = 0.42;
-        vec2 o = (q - vec2(0.5, hz + 0.16)) * vec2(aspect, 1.0) / min(aspect, 1.0);
-        float disc = smoothstep(0.25, 0.245, length(o)) * step(0.35, fract(o.y * 16.0 + t * 0.4) + step(0.02, o.y));
-        c = mix(Bc * 0.7, vec3(1.3, 0.35, 0.65), smoothstep(1.0, hz, q.y) * 0.7) + mix(vec3(2.4, 0.4, 0.8), vec3(2.6, 1.6, 0.3), q.y) * disc * step(hz, q.y);
-        if (q.y < hz) { float dp = 1.0 / (hz - q.y + 0.03); float gx = abs(fract((q.x - 0.5) * dp * 1.2) - 0.5), gy = abs(fract(dp * 0.8 + t * 0.9) - 0.5); c = Bc * 0.18 + A * 1.8 * (smoothstep(0.07, 0.0, gx) + smoothstep(0.10, 0.0, gy)); }
-      }
-      // Up close it is a wall of diodes in panels.
-      float near = smoothstep(0.35, 0.10, max(fwidth(m.x), fwidth(m.y)));
-      vec2 d = abs(fract(m * 2.6) - 0.5);
-      c *= mix(1.0, 1.9 * smoothstep(0.48, 0.22, max(d.x, d.y)), near);
-      c *= 0.90 + 0.10 * step(0.02, fract(m.x / 4.0)) * step(0.02, fract(m.y / 4.0));
-      c *= 1.0 - 0.9 * step(0.985, hash(floor(m / 4.0) + seed * 9.0));
-      c = applyHaze(c * 1.35, vWorld, 0.60);
-      gl_FragColor = vec4(c, 1.0);
+      vec2 m = vQ * vDim;
+      float shape = vDim.x / vDim.y, want = vShow.x > 0.5 ? 2.0 : 0.5;
+      // Long screens show several side by side; the rest is half cropping, half stretching.
+      float n = max(1.0, floor(shape / want + 0.35));
+      float fit = sqrt(shape / n / want);
+      vec2 crop = vec2(min(1.0, fit), min(1.0, 1.0 / fit));
+      vec2 dx = dFdx(vQ) * vec2(n, 1.0) * crop, dy = dFdy(vQ) * vec2(n, 1.0) * crop;
+      float tile = floor(vQ.x * n);
+      vec2 q = vec2(fract(vQ.x * n), vQ.y);
+
+      float t = uTime / 7.5 + vSeed * 40.0, spot = floor(t), k = smoothstep(0.92, 1.0, fract(t));
+      float cut = floor(hash(vec2(spot, vSeed * 53.0)) * 3.0);
+      // Now and then a band of the picture slips.
+      float slip = step(0.988, hash(vec2(floor(uTime * 11.0), vSeed * 71.0))) + step(0.001, k) * step(k, 0.999) * step(1.5, cut);
+      q.x += slip * (hash(vec2(floor(q.y * 22.0), floor(uTime * 20.0))) - 0.5) * 0.16;
+      float next = 0.0;
+      if (cut < 0.5) { q.y -= k; if (q.y < 0.0) { q.y += 1.0; next = 1.0; } }
+      else if (cut < 1.5) next = step(hash(floor(q * vec2(16.0, 16.0 * want)) + spot), k * 1.001 - 0.0005);
+      else next = step(0.5, k);
+      float zoom = 1.0 - 0.07 * (0.5 - 0.5 * cos(fract(t) * 6.2831853));
+      vec3 c = ad(play(spot + next + tile), (q - 0.5) * crop * zoom + 0.5, dx, dy);
+
+      // Light, not paint: purer than print, with a faint glow where it is black.
+      float l = dot(c, vec3(0.3, 0.59, 0.11));
+      c = max(mix(vec3(l), c, 1.22), 0.0) * (1.15 + 0.75 * l) + vec3(0.012, 0.014, 0.018);
+      // A slow roll of brighter lines.
+      c *= 0.94 + 0.16 * smoothstep(0.12, 0.0, abs(fract(vQ.y + uTime * 0.11 + vSeed) - 0.5));
+      // Up close it is a wall of diodes in panels, with a few dead.
+      float near = smoothstep(0.30, 0.08, max(fwidth(m.x), fwidth(m.y)));
+      vec2 d = abs(fract(m * 3.2) - 0.5);
+      c *= mix(1.0, 1.75 * smoothstep(0.50, 0.22, max(d.x, d.y)), near);
+      c *= mix(1.0, 0.86 + 0.14 * step(0.02, fract(m.x / 4.0)) * step(0.02, fract(m.y / 4.0)), near);
+      c *= 1.0 - 0.8 * step(0.997, hash(floor(m) + vSeed * 9.0));
+      // A thin dark frame.
+      vec2 e = min(m, vDim - m);
+      c *= smoothstep(0.0, 0.35 + fwidth(m.x), min(e.x, e.y));
+      gl_FragColor = vec4(applyHaze(c * 1.5, vWorld, 0.55), 1.0);
     }`,
 });
 
@@ -390,11 +374,11 @@ export const roadMaterial = () => new THREE.ShaderMaterial({
       vec3 v = vWorld - cameraPosition, V = -normalize(v);
       float x = vRoad.x, ax = abs(x), s = vRoad.y, fx = fwidth(x), fs = fwidth(s);
       float wet = texture2D(uNoise, vec2(x * 0.05, s / 64.0)).r;
-      vec3 light = vec3(0.35, 0.5, 0.58) * skyAt(vWorld + vec3(0.0, 4.0, 0.0)) + neonAt(vWorld + vec3(0.0, 4.0, 0.0)) * 0.9;
+      vec3 light = vec3(0.17, 0.24, 0.27) * skyAt(vWorld + vec3(0.0, 4.0, 0.0)) + neonAt(vWorld + vec3(0.0, 4.0, 0.0)) * 1.5;
       // Lamps down the middle.
       float lamp = abs(fract(s / 32.0) - 0.5) * 32.0;
       light += vec3(3.4, 1.7, 0.65) * exp(-(lamp * lamp + x * x) / 90.0);
-      light += vec3(15.0, 7.4, 3.1) * max(uSun.y, 0.0) * sunAt(vWorld + vec3(0.0, 2.0, 0.0));
+      light += vec3(7.5, 4.3, 2.3) * max(uSun.y, 0.0) * sunAt(vWorld + vec3(0.0, 2.0, 0.0));
       vec3 c = vec3(0.050, 0.054, 0.060) * (0.6 + 0.8 * wet) * light;
       float dash = step(0.55, fract(s / 16.0));
       float lanes = 0.0;
@@ -407,7 +391,7 @@ export const roadMaterial = () => new THREE.ShaderMaterial({
       float lip = smoothstep(14.9, 15.1, ax);
       c = mix(c, vec3(0.05) * light, lip);
       float run = 0.6 + 0.9 * pow(0.5 + 0.5 * sin(s * 0.19635 - sign(x) * uTime * 5.0), 4.0);
-      c += mix(vec3(2.4, 0.95, 0.25), vec3(2.3, 0.25, 0.10), step(0.0, x)) * smoothstep(15.15, 15.25, ax) * smoothstep(15.65, 15.5, ax) * run;
+      c += 0.30 * mix(vec3(2.4, 0.95, 0.25), vec3(2.3, 0.25, 0.10), step(0.0, x)) * smoothstep(15.15, 15.25, ax) * smoothstep(15.65, 15.5, ax) * run;
       gl_FragColor = vec4(applyHaze(c, vWorld, 0.9), 1.0);
     }`,
 });
@@ -424,7 +408,7 @@ export const groundMaterial = () => new THREE.ShaderMaterial({
     }`,
   fragmentShader: /* glsl */ `
     varying vec3 vWorld; varying vec2 vP; varying vec2 vS; flat varying vec4 vHalf; flat varying vec4 vBlock;
-    uniform sampler2D uNoise; uniform sampler2D uSky; uniform float uTime;
+    uniform sampler2D uNoise; uniform float uTime;
     ${HAZE}
     ${HASH}
     ${LIGHT}
@@ -465,7 +449,7 @@ export const groundMaterial = () => new THREE.ShaderMaterial({
       vec2 w = mod(vWorld.xz, 8192.0);
       float wet = texture2D(uNoise, w / 128.0).r * 0.7 + texture2D(uNoise, w / 32.0).g * 0.3;
       vec3 up = vWorld + vec3(0.0, 3.0, 0.0);
-      vec3 light = vec3(0.30, 0.45, 0.54) * skyAt(up) + neonAt(up) * 0.9 + vec3(1.5, 0.62, 0.22) * (0.35 + 0.9 * vBlock.y + 0.5 * vBlock.z);
+      vec3 light = vec3(0.15, 0.22, 0.26) * skyAt(up) + neonAt(up) * 1.5 + vec3(1.5, 0.62, 0.22) * (0.35 + 0.9 * vBlock.y + 0.5 * vBlock.z);
       // The four avenues that frame the block; the nearest wins.
       float ax = p.x < vS.x * 0.5 ? p.x : p.x - vS.x, az = p.y < vS.y * 0.5 ? p.y : p.y - vS.y;
       float hx = p.x < vS.x * 0.5 ? vHalf.x : vHalf.y, hz = p.y < vS.y * 0.5 ? vHalf.z : vHalf.w;
@@ -491,7 +475,7 @@ export const groundMaterial = () => new THREE.ShaderMaterial({
           vec3 n = normalize(vec3(r.x * 0.16, 1.0, r.y * 0.16));
           vec3 rd = reflect(-V, n);
           rd.y = abs(rd.y);
-          vec3 sky = textureLod(uSky, vec2(atan(rd.z, rd.x) * 0.15915494 + 0.5, asin(clamp(rd.y, 0.0, 1.0)) * 0.31830989 + 0.5), 1.0).rgb;
+          vec3 sky = skyIn(rd, 1.0);
           float f = 0.04 + 0.96 * pow(1.0 - max(dot(V, n), 0.0), 4.0);
           c = vec3(0.006, 0.011, 0.014) + sky * f * 0.9 + puddles(vWorld + vec3(r.x, 0.0, r.y) * 26.0, V, 1.0) * 1.6;
           c += vec3(1.4, 0.6, 0.2) * smoothstep(-10.0, 0.0, river) * 0.25;
@@ -541,7 +525,7 @@ export const steamMaterial = () => new THREE.ShaderMaterial({
     void main() {
       float n = texture2D(uNoise, vQ * 0.16 + vS).r * 0.65 + texture2D(uNoise, vQ * 0.35 - vS).g * 0.35;
       float a = smoothstep(1.0, 0.1, length(vQ)) * smoothstep(0.32, 0.72, n) * vA;
-      vec3 light = mix(vec3(0.17, 0.23, 0.26), vec3(0.75, 0.36, 0.16), vWarm) + neonAt(vWorld) * 0.22 + vec3(2.2, 1.1, 0.5) * sunAt(vWorld) * 0.55;
+      vec3 light = mix(vec3(0.09, 0.12, 0.13), vec3(0.42, 0.21, 0.10), vWarm) + neonAt(vWorld) * 0.40 + vec3(1.2, 0.72, 0.42) * sunAt(vWorld) * 0.55;
       gl_FragColor = vec4(applyHaze(light * (0.45 + 1.0 * n), vWorld, 1.0), a * 0.62);
     }`,
 });
@@ -661,7 +645,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({
       vec3 v = vWorld - cameraPosition;
       float soft = abs(dot(normalize(vN), normalize(v)));
       float smoke = 0.55 + 0.9 * texture2D(uNoise, vec2(vT * 0.8, uTime * 0.01) + vN.xz * 0.05).r;
-      float a = pow(soft, 2.2) * pow(1.0 - vT, 1.6) * smoke * 0.20;
+      float a = pow(soft, 2.2) * pow(1.0 - vT, 1.6) * smoke * 0.11;
       gl_FragColor = vec4(vec3(0.75, 0.90, 1.0) * a * exp(-hazeDepth(v) * 0.6) * (1.0 - hazeEdge(v)) * smoothstep(60.0, 420.0, length(v)), 1.0);
     }`,
 });

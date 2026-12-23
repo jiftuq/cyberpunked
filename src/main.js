@@ -8,6 +8,7 @@ import { shared, SUN } from './env.js';
 import { bakeFacades } from './facade.js';
 import { createSky } from './sky.js';
 import { createSignAtlas } from './signs.js';
+import { loadAds } from './ads.js';
 import { createCity } from './city.js';
 import { createTopo } from './topo.js';
 import { createVehicles } from './vehicles.js';
@@ -45,7 +46,7 @@ async function boot() {
 
   // Signs are lettered with the page's own font, so wait for it, but not for long.
   await Promise.race([
-    document.fonts.load('700 66px "Saira Semi Condensed"').catch(() => {}),
+    Promise.all([document.fonts.load('700 66px "Saira Semi Condensed"'), document.fonts.load('66px Signs', '酒')]).catch(() => {}),
     new Promise((r) => setTimeout(r, 1500)),
   ]);
 
@@ -68,7 +69,7 @@ async function boot() {
   shared.uShape.value = panels.shape;
   shared.uStuff.value = panels.stuff;
   const sky = createSky(renderer);
-  const atlas = createSignAtlas();
+  const atlas = { ...createSignAtlas(), ads: await loadAds(coarse) };
   const city = createCity(atlas);
   const setTier = (n) => { tier = clamp(n, 0, TIERS.length - 1); city.reach = TIERS[tier].reach; };
   setTier(tier);

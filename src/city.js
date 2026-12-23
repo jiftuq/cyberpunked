@@ -88,11 +88,8 @@ const CYAN = [0.2, 1.7, 1.9];
 const PINK = [2.4, 0.25, 1.1];
 const WHITE = [2.0, 1.9, 1.7];
 const STRIPS = [RED, RED, AMBER, AMBER, CYAN, PINK, WHITE];
-/** Screens, brighter and more various than the tubes: what they cast on the street, and a second colour. */
-const ADS = [
-  [[1.0, 0.22, 0.10], [0.30, 0.04, 0.10]], [[1.0, 0.52, 0.16], [0.40, 0.08, 0.05]], [[0.22, 0.85, 1.0], [0.05, 0.12, 0.42]],
-  [[1.0, 0.24, 0.62], [0.22, 0.05, 0.42]], [[0.40, 1.0, 0.66], [0.02, 0.24, 0.26]], [[1.0, 0.80, 0.46], [0.46, 0.14, 0.05]], [[0.62, 0.42, 1.0], [0.10, 0.06, 0.40]],
-];
+/** Rings of lettering turning round a tower. */
+const HOLOS = [[1.0, 0.26, 0.12], [0.22, 0.85, 1.0], [1.0, 0.24, 0.62], [1.0, 0.62, 0.24]];
 
 const bare = (r) => [r.next(), 0, r.next(), STYLE.plain];
 
@@ -139,7 +136,7 @@ class Region {
     this.signs = new Batch(plane, mats.sign, 120, { aRect: 4, aA: 4, aB: 3 });
     this.screens = new Batch(plane, mats.screen, 60, { aRect: 4, aA: 4, aB: 3 });
     this.glows = new Batch(box, mats.glow, 200, { aColor: 4 });
-    this.rims = new Batch(ring ? hoop : drum, mats.glow, 20, { aColor: 4 });
+    this.rims = new Batch(hoop, mats.glow, 20, { aColor: 4 });
     this.beacons = new Batch(plane, mats.beacon, 60, { aColor: 4, aBlink: 2 });
     this.holos = new Batch(ring ? band : tube, mats.holo, 6, { aRect: 4, aA: 4 });
     this.fish = new Batch(koi, mats.fish, 6, { aA: 4 });
@@ -188,7 +185,7 @@ class Region {
     const look = [m.seed, m.lit, m.warm, m.style];
     const to = m.s === DRUM ? this.drums : m.s === WEDGE ? this.wedges : this.boxes;
     to.add(x, m.y + m.h / 2, z, m.w, m.h, m.l, m.yaw, look);
-    if (m.rim) this.rims.add(x, m.y + 0.6, z, m.w + 0.7, m.giant ? 1.4 : 0.55, m.w + 0.7, 0, [...(m.giant ? AMBER : m.seed < 0.6 ? AMBER : RED), m.giant ? -30 : 0]);
+    if (m.rim) this.rims.add(x, m.y + 0.6, z, m.w + 0.7, m.giant ? 1.4 : 0.55, m.w + 0.7, 0, [...(m.giant ? AMBER : m.seed < 0.6 ? AMBER : RED).map((c) => c * (m.giant ? 0.7 : 0.16)), m.giant ? -30 : 0]);
   }
 
   #block(p, seed, full) {
@@ -228,11 +225,8 @@ class Region {
     for (let k = 0; k < cuts; k++) for (let j = 0; j < w - 1; j++) { const q = base + k * w + j; idx.push(q, q + 1, q + w, q + 1, q + w + 1, q + w); }
   }
 
-  screen(h, side, u, y, off, w, tall, r, k = 1) {
-    const { cells } = this.atlas;
-    const { rect } = r.pick(w > tall ? cells.board : cells.tall);
-    const [a, b] = r.pick(ADS);
-    h.wall(side, this.screens, u, y, off, w, tall, 1, [...rect, a[0] * k, a[1] * k, a[2] * k, r.next(), b[0], b[1], b[2]]);
+  screen(h, side, u, y, off, w, tall, r) {
+    h.wall(side, this.screens, u, y, off, w, tall, 1, this.atlas.ads.pick(r, w, tall));
   }
 
   #board(m, r) {
@@ -240,13 +234,7 @@ class Region {
     const [sx, sz] = [Math.sin(yaw), Math.cos(yaw)];
     const x = m.x - this.x;
     const z = m.z - this.z;
-    const { rect } = r.pick(this.atlas.cells.board);
-    const [a, b] = r.pick(ADS);
-    const moving = r.chance(0.6);
-    for (const s of [1, -1]) {
-      const data = [...rect, ...a, r.next(), ...b];
-      (moving ? this.screens : this.signs).add(x + sx * 0.75 * s, m.y + h / 2, z + sz * 0.75 * s, w, h, 1, yaw + (s < 0 ? Math.PI : 0), data);
-    }
+    for (const s of [1, -1]) this.screens.add(x + sx * 0.75 * s, m.y + h / 2, z + sz * 0.75 * s, w, h, 1, yaw + (s < 0 ? Math.PI : 0), this.atlas.ads.pick(r, w, h));
     const steel = bare(r);
     this.boxes.add(x, m.y + h / 2, z, w + 1, h + 1, 1.2, yaw, steel);
     for (const u of [-0.36, 0, 0.36]) this.boxes.add(x + Math.cos(yaw) * u * w, m.y - 1.2, z - Math.sin(yaw) * u * w, 0.7, 2.8, 0.7, yaw, steel);
@@ -279,11 +267,11 @@ class Region {
       const lively = lerp(0.5, 1, p.core);
       for (let side = 0; side < 4; side++) {
         const span = h.span(side);
-        const hi = Math.min(h.top - 5, m.y + 150);
+        const hi = Math.min(h.top - 5, m.y + 230);
         // Screens the size of a tennis court, or of a street.
-        if (span > 15 && r.chance((tall ? 0.30 : 0.14) * lively)) {
+        if (span > 13 && r.chance((tall ? 0.46 : 0.26) * lively)) {
           const w = Math.min(span * r.range(0.45, 0.92), r.range(14, 40));
-          const t = Math.min(w * r.pick([0.5, 0.6, 1.3, 1.9]), hi - m.y - 6, 62);
+          const t = Math.min(w * r.pick([0.5, 0.56, 1.8, 2.0]), hi - m.y - 6, 62);
           if (t > 7) {
             const y = r.range(m.y + t / 2 + 6, hi - t / 2);
             const u = r.range(-0.5, 0.5) * (span - w);
@@ -298,38 +286,38 @@ class Region {
             this.blade(h, side, r.pick([-1, 1]) * (span / 2 - r.range(1, 5)), y, t, r);
           }
         }
-        if (tall && r.chance(0.34)) {
+        if (tall && r.chance(0.06)) {
           const run = m.h * r.range(0.5, 0.96);
-          h.wall(side, this.glows, r.pick([-0.5, 0.5, 0.5, 0]) * (span - 0.8), h.top - run / 2, 0.35, 0.8, run, 0.7, [...r.pick(STRIPS), r.chance(0.3) ? -30 : r.chance(0.2) ? -0.8 : 0]);
+          h.wall(side, this.glows, r.pick([-0.5, 0.5, 0.5, 0]) * (span - 0.8), h.top - run / 2, 0.35, 0.5, run, 0.5, [...r.pick(STRIPS).map((c) => c * 0.45), r.chance(0.3) ? -30 : r.chance(0.2) ? -0.8 : 0]);
         }
       }
-      if (tall && m.top && r.chance(0.6)) {
-        const c = r.pick(STRIPS);
-        for (let side = 0; side < 4; side++) h.wall(side, this.glows, 0, h.top - r.pick([1, 1, 4]), 0.4, h.span(side) + 1, 0.9, 0.8, [...c, 0]);
+      if (tall && m.top && r.chance(0.07)) {
+        const c = r.pick(STRIPS).map((v) => v * 0.45);
+        for (let side = 0; side < 4; side++) h.wall(side, this.glows, 0, h.top - r.pick([1, 1, 4]), 0.4, h.span(side) + 1, 0.5, 0.6, [...c, 0]);
       }
     }
 
     if (p.core > 0.35 || lot.h > 150) {
       const alone = lot.h > 60 && lot.masses[0].s !== WEDGE;
-      if (alone && r.chance(0.10)) {
+      if (alone && r.chance(0.05)) {
         const w = Math.hypot(lot.w, lot.l) * r.range(1.04, 1.16);
-        const [a] = r.pick(ADS);
+        const a = r.pick(HOLOS);
         const y = Math.min(top * r.range(0.45, 0.8), 190);
         for (let k = r.int(1, 3); k > 0; k--) this.holos.add(lot.x - this.x, y + k * 11, lot.z - this.z, w * (1 + k * 0.06), 9, w * (1 + k * 0.06), 0, [...r.pick(cells.wide).rect, ...a, (r.chance(0.5) ? 1 : -1) * r.range(0.05, 0.14)]);
       }
       const swims = r.chance(0.055);
       if (swims && this.ring < 2) this.fish.add(lot.x - this.x, Math.min(top + 26, 260), lot.z - this.z, 1, 1, 1, 0, [r.next(), r.range(50, 84), Math.max(lot.w, lot.l) * 0.75 + 24, r.next()]);
-      if (r.chance(0.12)) this.beams.add(peak.x - this.x, top + 1, peak.z - this.z, 1, 1, 1, 0, [r.next(), r.range(420, 760), r.range(26, 44), r.next()]);
+      if (r.chance(0.02)) this.beams.add(peak.x - this.x, top + 1, peak.z - this.z, 1, 1, 1, 0, [r.next(), r.range(420, 760), r.range(26, 44), r.next()]);
     }
   }
 
-  /** The great disc wears three rings of lettering and a fan of searchlights. */
+  /** The great disc wears three rings of lettering and a pair of searchlights. */
   #crown(lot, r) {
     const x = lot.x - this.x;
     const z = lot.z - this.z;
     this.holos.add(x, 432, z, 190, 30, 190, 0, [...r.pick(this.atlas.cells.wide).rect, 1.0, 0.30, 0.12, 0.05]);
     this.holos.add(x, 288, z, 250, 16, 250, 0, [...r.pick(this.atlas.cells.wide).rect, 0.2, 0.85, 1.0, -0.08]);
-    for (let k = 0; k < 5; k++) this.beams.add(x + Math.cos(k * 1.257) * 190, 374, z + Math.sin(k * 1.257) * 190, 1, 1, 1, 0, [k / 5, 900, 44, r.next()]);
+    for (let k = 0; k < 2; k++) this.beams.add(x + Math.cos(k * 3.1) * 190, 374, z + Math.sin(k * 3.1) * 190, 1, 1, 1, 0, [k / 2, 900, 44, r.next()]);
     for (let k = 0; k < 48; k++) this.beacons.add(x + Math.cos(k * 0.1309) * 303, 354, z + Math.sin(k * 0.1309) * 303, 1, 1, 1, 0, [2.6, 0.9, 0.3, 7], [k / 48, 3]);
   }
 
@@ -354,17 +342,18 @@ class Dressing {
     this.pipes = new Batch(pipe, mats.round, 260, { aData: 4 });
     this.drums = new Batch(drum, mats.round, 60, { aData: 4 });
     this.signs = new Batch(plane, mats.sign, 260, { aRect: 4, aA: 4, aB: 3 });
+    this.screens = new Batch(plane, mats.screen, 30, { aRect: 4, aA: 4, aB: 3 });
     this.glows = new Batch(box, mats.glow, 260, { aColor: 4 });
     this.beacons = new Batch(plane, mats.beacon, 90, { aColor: 4, aBlink: 2 });
     this.steam = new Batch(plane, mats.steam, 50, { aPuff: 4 });
-    this.batches = [this.boxes, this.pipes, this.drums, this.signs, this.glows, this.beacons, this.steam];
+    this.batches = [this.boxes, this.pipes, this.drums, this.signs, this.screens, this.glows, this.beacons, this.steam];
     const sphere = new THREE.Sphere(new THREE.Vector3(160, 90, 160), 330);
     for (const b of this.batches) {
       b.mesh.boundingSphere = sphere;
       b.mesh.frustumCulled = true;
       this.group.add(b.mesh);
     }
-    this.signs.mesh.layers.enable(LAYER.neon);
+    for (const b of [this.signs, this.screens]) b.mesh.layers.enable(LAYER.neon);
     this.steam.mesh.renderOrder = 7;
     this.beacons.mesh.renderOrder = 6;
     this.group.visible = false;
@@ -481,7 +470,7 @@ class Dressing {
         const kind = r.next();
         if (kind < 0.42) this.#sign(h, side, 'wide', u, r.range(4.4, Math.min(m.h - 2, 16)), 0.5, r.range(1.1, 2.6));
         else if (kind < 0.86 && m.h > 14) this.#blade(h, side, u, r.range(9, Math.min(m.h - 3, 44)), r.range(4.5, 13));
-        else if (m.h > 16) this.#sign(h, side, 'board', u, r.range(8, Math.min(m.h - 4, 24)), 0.9, r.range(3.5, 7));
+        else if (m.h > 18) this.#poster(h, side, u, r.range(3.5, 7));
         if (r.chance(0.5)) {
           // Awning, lit from beneath.
           const w = r.range(3, 7);
@@ -490,7 +479,7 @@ class Dressing {
           h.wall(side, this.glows, u, 3.5, deep - 0.2, w * 0.9, 0.14, 0.14, [...r.pick(STRIPS), 0]);
         }
       }
-      if (r.chance(0.25 * busy)) h.wall(side, this.glows, 0, r.range(6, Math.min(m.h - 1, 40)), 0.3, span * 0.96, 0.22, 0.24, [...r.pick(STRIPS), r.chance(0.4) ? -30 : 0]);
+      if (r.chance(0.10 * busy)) h.wall(side, this.glows, 0, r.range(6, Math.min(m.h - 1, 40)), 0.3, span * 0.96, 0.22, 0.24, [...r.pick(STRIPS), r.chance(0.4) ? -30 : 0]);
     }
   }
 
@@ -508,6 +497,19 @@ class Dressing {
     const x = clamp(u, -(h.span(side) - w) / 2, (h.span(side) - w) / 2);
     h.wall(side, this.boxes, x, y, off / 2, w + 0.3, t + 0.3, off, bare(this.r));
     h.wall(side, this.signs, x, y, off + 0.06, w, t, 1, this.#paint(cell));
+  }
+
+  /** An ad a few storeys up, where the crowd can see it. */
+  #poster(h, side, u, w) {
+    const { r } = this;
+    const tall = r.chance(0.6);
+    const t = tall ? w * 2 : w;
+    if (!tall) w *= 2;
+    if (w > h.span(side) - 1 || t > h.m.h - 7) return;
+    const y = r.range(5 + t / 2, Math.min(h.top - 1, 30) - t / 2);
+    const x = clamp(u, -(h.span(side) - w) / 2, (h.span(side) - w) / 2);
+    h.wall(side, this.boxes, x, y, 0.35, w + 0.5, t + 0.5, 0.7, bare(r));
+    h.wall(side, this.screens, x, y, 0.76, w, t, 1, this.atlas.ads.pick(r, w, t));
   }
 
   #blade(h, side, u, y, t) {
@@ -628,7 +630,7 @@ class Dressing {
 
 export function createCity(atlas) {
   const mats = {
-    building: buildingMaterial(), round: buildingMaterial(true), sign: signMaterial(atlas.texture), screen: screenMaterial(atlas.texture),
+    building: buildingMaterial(), round: buildingMaterial(true), sign: signMaterial(atlas.texture), screen: screenMaterial(atlas.ads.texture),
     glow: glowMaterial(), road: roadMaterial(), ground: groundMaterial(), steam: steamMaterial(), beacon: beaconMaterial(),
     holo: holoMaterial(atlas.texture), fish: fishMaterial(), beam: beamMaterial(),
   };

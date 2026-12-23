@@ -125,7 +125,7 @@ function walkerGeometry() {
 /** Lit hull paint for anything with colour and lamps. */
 const PAINT = /* glsl */ `
 varying vec3 vWorld; varying vec3 vN; varying vec3 vColor; varying vec3 vLamp; varying vec3 vPart;
-uniform sampler2D uNoise; uniform sampler2D uSky;
+uniform sampler2D uNoise;
 ${HAZE}
 ${LIGHT}
 void main() {
@@ -144,7 +144,7 @@ void main() {
   vec3 c = paint * light;
   float f = 0.05 + 0.75 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
   vec3 r = reflect(-V, n);
-  vec3 sky = textureLod(uSky, vec2(atan(r.z, r.x) * 0.15915494 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * 0.31830989 + 0.5), 3.0).rgb;
+  vec3 sky = skyIn(r, 3.0);
   c += mix(neonAt(vWorld + r * 9.0) * 0.8, sky, smoothstep(-0.15, 0.2, r.y) * open) * f * (1.0 - 0.7 * dirt);
   gl_FragColor = vec4(applyHaze(c + vLamp, vWorld, 1.0 - 0.35 * clamp(vLamp.r, 0.0, 1.0)), 1.0);
 }`;
@@ -417,10 +417,7 @@ export function createVehicles(screenMaterial, atlas, { light = false } = {}) {
   const panels = new Batch(dot, screenMaterial, 50, { aRect: 4, aA: 4, aB: 3 });
   group.add(trains.mesh, ships.mesh, panels.mesh);
   const rng = makeRng(60);
-  const looks = Array.from({ length: 16 }, (_, i) => {
-    const [a, b] = [[[1.0, 0.25, 0.10], [0.35, 0.05, 0.08]], [[0.25, 0.85, 1.0], [0.05, 0.12, 0.42]], [[1.0, 0.30, 0.65], [0.25, 0.05, 0.4]], [[1.0, 0.62, 0.22], [0.42, 0.10, 0.05]]][i % 4];
-    return [...rng.pick(atlas.cells.board).rect, ...a, rng.next(), ...b];
-  });
+  const looks = Array.from({ length: 16 }, () => atlas.ads.pick(rng, 74, 19));
 
   let shot = 0;
   let shell = 0;
